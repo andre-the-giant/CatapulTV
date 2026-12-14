@@ -16,6 +16,20 @@ Référence visuelle : l'accueil de l'appli Plex sur la télé (photo envoyée p
   - Les rangées tronquées (bas de l'écran, bords) s'effacent en dégradé, pas de coupure nette.
 - **OK sur un élément** : ouvre sa fiche dans l'appli (film Plex) ou la vidéo dans YouTube.
 
+## Premier lancement : accueil guidé (demandé le 2026-12-14)
+La toute première fois qu'on ouvre CatapulTV sur la télé, une suite d'écrans, un par étape :
+1. **Réglages Android** : activer un par un tout ce dont l'appli a besoin (autorisations, notifications, service d'accessibilité pour la touche Home…), chaque écran expliquant pourquoi.
+2. **Vie privée** : petit rappel que l'appli respecte la vie privée, ne traque absolument rien, est fournie gratuitement et sans aucune garantie, sans publicité.
+3. **Ville de la météo** : on écrit sa ville, puis on confirme. L'écran de confirmation charge la météo de cette ville, ou prévient si la ville est introuvable. Ville confirmée : la météo s'affichera dans la barre du haut ; sinon, rien (voir « Météo »).
+4. **Applis de l'accueil** : choisir les applications de la rangée « Applis ».
+5. **Plex** : jumeler son compte Plex, puis choisir les rangées Plex à afficher.
+6. **Google / YouTube** : jumeler son compte Google, puis choisir les rangées YouTube à afficher.
+7. **Fin** : petit message sympathique rappelant que l'appli est faite par Your Web Squad, petit studio de développement de Kingston, Ontario, Canada, avec un petit logo et un lien vers Your Web Squad (sur une télé, prévoir un code QR à scanner avec le téléphone, en plus ou à la place du lien).
+
+Les étapes Plex et Google / YouTube ont un bouton **Passer** ; on peut les faire plus tard dans Réglages.
+
+Une fois ces étapes faites, CatapulTV ouvre directement la page d'accueil à chaque lancement.
+
 ## Rangées paramétrables (Réglages > Rangées de l'accueil)
 Ajouter, retirer, réordonner. Pour chaque rangée : l'appli, puis la source.
 - **Plex** : films, séries, « en cours », bibliothèques partagées par un ami (via le compte Plex). Faisable.
@@ -30,6 +44,11 @@ Ajouter, retirer, réordonner. Pour chaque rangée : l'appli, puis la source.
 Fine, semi-transparente, s'estompe quand on descend dans les rangées.
 `[météo du jour Kingston | 5 jours : icône + max/min]  ……  [réseau] [réglages]  [heure · date]`
 OK sur [réglages] ouvre les Réglages de CatapulTV (applis, rangées, réglages de la télé).
+
+## Météo (demandé le 2026-12-14)
+- **Sans ville, pas de météo** : si aucune ville n'est choisie dans Réglages, la barre du haut n'affiche pas la météo. À vérifier/corriger : aujourd'hui la ville par défaut est Kingston (`Cities.kt`), donc la météo s'affiche même sans choix.
+- **Alertes météo** (averse de neige, tempête, etc., fournies par Environnement Canada) : quand il y en a une, un petit point rouge ou un point d'exclamation près de la météo dans la barre du haut.
+- **Page Météo** : on peut remonter dans la barre du haut et sélectionner la météo ; OK ouvre une page Météo détaillée sur les 5 jours, jour par jour, avec les alertes en détail.
 
 ## Style (issu de UI UX Pro Max + règles Google TV)
 - Sombre, cinématographique : les images donnent la couleur, interface neutre + une couleur d'accent pour la sélection.
