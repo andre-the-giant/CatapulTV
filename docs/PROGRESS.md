@@ -25,7 +25,7 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 |---|---|---|
 | 0 | Conception : roadmap.md + ce fichier | ✅ fait |
 | 1 | Squelette : projet Kotlin/Compose for TV, appli HOME, fond plein écran + vitrine + rangées avec données factices, barre du haut (heure/date) | ✅ fait (+ retours : rangée calée en haut, dégradés, pagination factice) |
-| 2 | Touche Home via service d'accessibilité (sans toucher au paquet Google TV) | à faire |
+| 2 | Touche Home via service d'accessibilité (sans toucher au paquet Google TV) | ✅ fait (amélioration possible : intercepter la touche, voir plus bas) |
 | 3 | Barre du haut complète : météo du jour + 5 jours (Open-Meteo, Kingston), réseau, réglages | à faire |
 | 4 | Plex : connexion au compte (code PIN plex.tv/link), rangées films / séries / en cours, serveur de l'ami, vitrine avec image et détails, OK ouvre la fiche dans Plex | à faire |
 | 5 | Rangée « Applis » : tuiles d'applis ajoutables (Netflix, Prime…) | à faire |
@@ -33,12 +33,18 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 | 7 | YouTube : connexion Google, abonnements, playlists, tendances Canada, OK ouvre la vidéo | à faire |
 | 8 | Écran de veille photos (reporté, méthode à choisir) | plus tard |
 
-## Prochaine étape : 2, touche Home
-- Sur cette télé, Home ouvre toujours l'accueil Google TV, même si CatapulTV déclare HOME. Button Mapper ne capte pas Home.
-- Piste : comme le « Home Button Fix » de LTvLauncher (qui marche sur cette télé), un AccessibilityService qui détecte l'arrivée au premier plan de l'accueil Google TV (événement TYPE_WINDOW_STATE_CHANGED, paquet du launcher Google TV, à vérifier avec `adb shell dumpsys activity activities`) et relance aussitôt CatapulTV. L'utilisateur devra activer le service dans Paramètres > Accessibilité (ou via `adb shell settings put secure enabled_accessibility_services`, à demander d'abord).
-- Ne JAMAIS désactiver le paquet Google TV.
+## Touche Home (étape 2, faite)
+- `HomeButtonService` (AccessibilityService) : quand `com.google.android.apps.tv.launcherx` passe au premier plan, relance `MainActivity`. L'accueil Google TV s'affiche un court instant avant.
+- Activé par adb : `settings put secure enabled_accessibility_services "flar2.homebutton/a.i:com.catapultv/.HomeButtonService"` (+ `accessibility_enabled 1`). Le service se désactive à chaque réinstallation ? À vérifier ; sinon relancer cette commande.
+- Button Mapper ne gère pas Home sur cette télé (seulement le volume). LTvLauncher interceptait la vraie touche avec un filtre de touches (`capabilities=8`). L'utilisateur l'a désinstallé.
+- Les touches simulées par `adb shell input keyevent` ne passent pas par les filtres de touches : tester aussi avec la vraie télécommande.
+- Amélioration possible (sans flash) : `flagRequestFilterKeyEvents` + `onKeyEvent` sur KEYCODE_HOME, comme LTvLauncher.
+
+## Prochaine étape : 3, barre du haut complète
+- Météo du jour + 5 jours (Open-Meteo, Kingston), état du réseau, accès aux réglages.
 
 ## Journal (une ligne par session, la plus récente en haut)
+- 2026-12-13 : étape 2 faite (service d'accessibilité Home), installée et activée sur la télé. LTvLauncher désinstallé. PROCHAINE SESSION : étape 3.
 - 2026-12-13 : retours étape 1 faits et commités. PROCHAINE SESSION : étape 2 (touche Home).
 - 2026-12-13 : étape 1 codée, compilée et installée sur la télé (lancée à la main avec am start, pas encore écran d'accueil par défaut). Premier commit fait (sans push).
 - 2026-12-13 : conception (pas de code). Modèle « accueil Plex » + rangées paramétrables + barre du haut validés, voir roadmap.md. Les étapes ci-dessus sont à refaire une fois la conception finie.
