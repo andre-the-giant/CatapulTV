@@ -49,6 +49,15 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.toBitmap
 import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.animation.animateColorAsState
+import android.graphics.BlurMaskFilter
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import com.catapultv.data.MediaItem
 import com.catapultv.data.Rating
 
@@ -105,7 +114,10 @@ fun Hero(item: MediaItem?, direction: Int, modifier: Modifier = Modifier) {
         // Description : apparaît ensuite, une fois le titre et l'image arrivés.
         AnimatedContent(
             targetState = item,
-            transitionSpec = { fadeIn(tween(300, delayMillis = 280)) togetherWith fadeOut(tween(150)) },
+            transitionSpec = {
+                // clip = false : le voile flou déborde du bloc, il ne doit pas être coupé pendant le fondu.
+                fadeIn(tween(300, delayMillis = 280)) togetherWith fadeOut(tween(150)) using SizeTransform(clip = false)
+            },
             modifier = Modifier.align(Alignment.BottomEnd).fillMaxWidth(0.42f).padding(bottom = 10.dp),
             label = "details",
         ) { current -> if (current != null) HeroDetails(current) }
@@ -142,21 +154,65 @@ private fun ratingsText(ratings: List<Rating>) = buildAnnotatedString {
     }
 }
 
-/** Infos (année, durée, genres), notes, résumé sur deux lignes, acteurs. */
+/** Infos (année, durée, genres), notes, résumé sur deux lignes, acteurs ; chaque ligne sur un voile flou très léger. */
 @Composable
 private fun HeroDetails(item: MediaItem) {
+    val tint by animateColorAsState(LocalBackdrop.current?.tint ?: Color.Black, tween(400), label = "veil")
+    // Couleur du fond assombrie, pour que le texte blanc ressorte mieux.
+    val veil = { Color(tint.red * VeilDim, tint.green * VeilDim, tint.blue * VeilDim, VeilAlpha) }
     Column {
-        Text(item.meta, fontSize = 12.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, style = Readable)
+        VeiledText(AnnotatedString(item.meta), veil, fontSize = 12.sp, color = TextSecondary)
         if (item.ratings.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))
-            Text(ratingsText(item.ratings), fontSize = 12.sp, color = Color.White, maxLines = 1, style = Readable)
+            VeiledText(ratingsText(item.ratings), veil, fontSize = 12.sp, color = Color.White)
         }
         Spacer(Modifier.height(6.dp))
-        Text(
-            item.summary, fontSize = 13.sp, color = Color.White, lineHeight = 18.sp,
-            maxLines = 2, overflow = TextOverflow.Ellipsis, style = Readable,
-        )
+        VeiledText(AnnotatedString(item.summary), veil, fontSize = 13.sp, color = Color.White, lineHeight = 18.sp, maxLines = 2)
         Spacer(Modifier.height(4.dp))
-        Text(item.credits, fontSize = 11.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, style = Readable)
+        VeiledText(AnnotatedString(item.credits), veil, fontSize = 11.sp, color = TextSecondary)
+    }
+}
+
+private const val VeilAlpha = 0.6f
+private const val VeilDim = 0.6f
+
+@Composable
+private fun VeiledText(
+    text: AnnotatedString, veil: () -> Color, fontSize: TextUnit, color: Color,
+    lineHeight: TextUnit = TextUnit.Unspecified, maxLines: Int = 1,
+) {
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    Text(
+        text, fontSize = fontSize, color = color, lineHeight = lineHeight, maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis, style = Readable, onTextLayout = { layout = it },
+        modifier = Modifier.textVeil({ layout }, veil),
+    )
+}
+
+/**
+ * Voile derrière le texte seulement : la forme des lignes écrites (largeur réelle de chaque ligne),
+ * floutée pour qu'il n'y ait aucun bord net. Un seul tracé par texte (les lignes sont réunies,
+ * pas de superposition plus sombre), sans calque hors écran.
+ */
+private fun Modifier.textVeil(layout: () -> TextLayoutResult?, veil: () -> Color) = drawWithCache {
+    val shape = android.graphics.Path()
+    val padX = 6.dp.toPx()
+    val padY = 1.dp.toPx()
+    layout()?.let { l ->
+        for (i in 0 until l.lineCount) {
+            val left = l.getLineLeft(i)
+            val right = l.getLineRight(i)
+            if (right - left < 1f) continue
+            val line = android.graphics.Path()
+            line.addRect(left - padX, l.getLineTop(i) - padY, right + padX, l.getLineBottom(i) + padY, android.graphics.Path.Direction.CW)
+            shape.op(line, android.graphics.Path.Op.UNION)
+        }
+    }
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        maskFilter = BlurMaskFilter(12.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
+    }
+    onDrawBehind {
+        paint.color = veil().toArgb()
+        drawIntoCanvas { it.nativeCanvas.drawPath(shape, paint) }
     }
 }

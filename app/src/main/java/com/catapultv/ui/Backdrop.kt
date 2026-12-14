@@ -86,6 +86,10 @@ class BackdropState {
     var size by mutableStateOf(Size.Zero) // taille du fond à l'écran, en pixels
         internal set
 
+    /** Couleur du bas du fond (là où est la description), pour le voile derrière le texte. */
+    var tint by mutableStateOf(Color(0xFF15151C))
+        private set
+
     /** On quitte l'élément : son image glisse vers l'arrière et s'efface tout de suite, sans attendre la suivante. */
     internal suspend fun leave(direction: Int) {
         val art = currentArt ?: return
@@ -99,7 +103,8 @@ class BackdropState {
     }
 
     /** Le nouvel élément est prêt : son fond apparaît en fondu, son image glisse depuis le côté où l'on va. */
-    internal suspend fun show(bg: Bitmap, art: Bitmap?, direction: Int) = coroutineScope {
+    internal suspend fun show(bg: Bitmap, art: Bitmap?, tint: Color, direction: Int) = coroutineScope {
+        this@BackdropState.tint = tint
         previousBg = currentBg
         currentBg = bg
         currentArt = art
@@ -165,9 +170,9 @@ fun Backdrop(item: MediaItem?, state: BackdropState, direction: Int, modifier: M
             } else {
                 item.color.dim(0.7f) to item.color.dim(0.3f)
             }
-            bakeBackground(top, bottom) to source?.let { fadeEdges(it) }
+            Triple(bakeBackground(top, bottom), source?.let { fadeEdges(it) }, bottom)
         }
-        state.show(baked.first, baked.second, direction)
+        state.show(baked.first, baked.second, baked.third, direction)
     }
 
     Spacer(
