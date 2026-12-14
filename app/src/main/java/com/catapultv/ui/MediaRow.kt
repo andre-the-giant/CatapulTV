@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -54,7 +54,7 @@ import kotlinx.coroutines.launch
 
 private val PosterWidth = 110.dp
 private val PosterHeight = 165.dp
-private val CardShape = RoundedCornerShape(8.dp)
+private val CardShape = RectangleShape
 
 /** Une rangée : titre, puis tuile logo de l'appli, puis les affiches (chargées par pages). */
 @OptIn(ExperimentalFoundationApi::class)
