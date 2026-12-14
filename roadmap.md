@@ -1,0 +1,44 @@
+# CatapulTV — Roadmap
+
+Toutes les idées pour l'application, même lointaines. Une idée validée passe dans `docs/PROGRESS.md` sous forme d'étape.
+
+## Accueil : modèle « accueil Plex » (validé le 2026-12-13)
+Référence visuelle : l'accueil de l'appli Plex sur la télé (photo envoyée par l'utilisateur).
+
+- **Fond plein écran** = image de l'élément sélectionné (image « art » Plex, miniature YouTube), dégradé sombre en bas et à gauche, fondu à chaque changement.
+- **Vitrine** en haut à gauche : logo du titre (« clearLogo » Plex, sinon texte), puis année · durée · genres · classification, 2 lignes de résumé, acteurs. Pour YouTube : titre, chaîne, date, début de description.
+- **Rangées** en dessous, qu'on descend à volonté. **Une rangée = une source**, titrée (ex. « Vidéos YouTube », « Films ajoutés · Plex »).
+  - Chaque rangée **commence par le logo de l'appli** (OK dessus ouvre l'appli).
+  - Gauche/droite fait défiler les éléments (environ 6-7 visibles). Élément sélectionné agrandi + contour clair. Coche « déjà vu » quand la source le dit.
+  - Chaque déplacement charge les détails de l'élément et change le fond.
+- **OK sur un élément** : ouvre sa fiche dans l'appli (film Plex) ou la vidéo dans YouTube.
+
+## Rangées paramétrables (Réglages > Rangées)
+Ajouter, retirer, réordonner. Pour chaque rangée : l'appli, puis la source.
+- **Plex** : films, séries, « en cours », bibliothèques partagées par un ami (via le compte Plex). Faisable.
+- **YouTube** : abonnements (faisable), playlists (avec connexion Google). Recommandations et historique : plus fournis par YouTube aux applis externes → alternative possible : tendances au Canada.
+- **Netflix / Prime Video** : pas d'API publique. Pour l'instant, simples tuiles logo dans la rangée « Applis ». À vérifier plus tard : lire leurs suggestions via Google TV (non garanti).
+- **Rangée « Applis »** (validée) : une rangée de tuiles d'applications, qu'on peut ajouter/retirer, placée après les rangées Plex et YouTube.
+
+## Comptes (validé)
+- L'utilisateur accepte de connecter son compte Plex et son compte Google. Les jetons restent uniquement sur la télé.
+
+## Barre du haut (validée)
+Fine, semi-transparente, s'estompe quand on descend dans les rangées.
+`[météo du jour Kingston | 5 jours : icône + max/min]  ……  [réseau] [réglages]  [heure · date]`
+
+## Écran de veille
+- Diaporama d'un ou plusieurs albums Google Photos, paramétrables. (Contraintes de l'API Google Photos : voir docs/PROGRESS.md, questions ouvertes.)
+
+## Style (issu de UI UX Pro Max + règles Google TV)
+- Sombre, cinématographique : les images donnent la couleur, interface neutre + une couleur d'accent pour la sélection.
+- Police Inter. Titres ~32, texte 20 minimum (lisible à 3 m). Beaucoup d'espace.
+- Icônes dessinées (pas d'emoji). Transitions 200-300 ms.
+- Sélection toujours très visible (agrandissement + contour). Marge de sécurité ~5 % sur les bords.
+
+## Système
+- Touche **Home** ramène CatapulTV (service d'accessibilité, comme LTvLauncher).
+- JAMAIS désactiver le paquet d'accueil Google TV : ça a planté la télé.
+
+## Abandonné
+- Grille fixe 6×4 avec gros logos Plex/YouTube (remplacée par le modèle « accueil Plex »).
