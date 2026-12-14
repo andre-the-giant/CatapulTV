@@ -147,7 +147,7 @@ private fun FocusCard(
 private fun NowCard(weather: Weather, modifier: Modifier) {
     FocusCard(modifier) {
         Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(WeatherRepository.emoji(weather.now.icon), fontSize = 44.sp)
+            WeatherIcon(weather.now.icon, Color.White, 52.dp)
             Spacer(Modifier.width(16.dp))
             Text(weather.now.temperature.degrees(), fontSize = 44.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
             Spacer(Modifier.width(24.dp))
@@ -225,7 +225,7 @@ private fun PeriodCell(period: ForecastPeriod?, label: String, modifier: Modifie
             return@Row
         }
         Column(Modifier.width(70.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(WeatherRepository.emoji(period.icon), fontSize = 28.sp)
+            WeatherIcon(period.icon, Color.White, 34.dp)
             Text(period.temperature.degrees(), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
         }
         Spacer(Modifier.width(12.dp))

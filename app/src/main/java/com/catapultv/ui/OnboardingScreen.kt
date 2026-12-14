@@ -447,7 +447,7 @@ private fun WeatherPreview(city: City) {
             else -> {
                 val w = result.getOrThrow()
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(WeatherRepository.emoji(w.now.icon), fontSize = 36.sp)
+                    WeatherIcon(w.now.icon, Color.White, 42.dp)
                     Spacer(Modifier.width(12.dp))
                     Text(w.now.temperature.degrees(), fontSize = 36.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                 }
@@ -457,7 +457,7 @@ private fun WeatherPreview(city: City) {
                     w.days.forEach { day ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(day.name, fontSize = 13.sp, color = TextSecondary)
-                            Text(WeatherRepository.emoji(day.icon), fontSize = 18.sp)
+                            WeatherIcon(day.icon, Color.White, 22.dp)
                             Text(day.high.degrees(), fontSize = 13.sp, color = Color.White)
                         }
                     }

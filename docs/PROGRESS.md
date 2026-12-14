@@ -38,7 +38,7 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 | 8 | Écran de veille photos | ❌ abandonné (2026-12-14) |
 | 9 | Météo : sans ville pas de météo, alertes Environnement Canada, page Météo 5 jours | ✅ codé (pas encore vu sur la télé) |
 | 10 | Accueil guidé au premier lancement (7 écrans), Plex devenu facultatif | ✅ codé (pas encore vu sur la télé) |
-| 11 | Menus « Ciné ambiant » (direction 1 choisie le 2026-12-14, voir plus bas) | ✅ codé, pas installé (télé injoignable) ; reste : icônes météo dessinées |
+| 11 | Menus « Ciné ambiant » (direction 1 choisie le 2026-12-14, voir plus bas) | ✅ codé, pas installé (télé injoignable) |
 
 ## Touche Home (étape 2, faite)
 - `HomeButtonService` (AccessibilityService) : quand `com.google.android.apps.tv.launcherx` passe au premier plan, relance `MainActivity`. L'accueil Google TV s'affiche un court instant avant.
@@ -101,7 +101,7 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 
 ## Étape 11, menus « Ciné ambiant » (codée, pas encore vue sur la télé)
 - Fait : `ui/Menu.kt` (jetons `Glass`/`GlassFocused`/`Hairline`/`FocusLine`/`MenuText…`, `glassColors()`/`glassBorder()`/`glassScale()`, `MenuBackdrop` + `Modifier.menuBackground()` : dernière image de l'accueil réduite à 192×108, flou boîte 3 passes, voile sombre ; calculé une fois à l'ouverture d'un menu). `Accent` = bleu glacier `#A9C8FF` (fini l'ambre). Réglages en deux colonnes avec icônes dessinées (`MenuIcon` dans Icons.kt). Tous les menus passés au verre : éditeurs, ville, connexions, page Météo, accueil guidé.
-- Reste : remplacer les emoji de la météo par des icônes dessinées.
+- Icônes météo dessinées (fini les emoji) : `WeatherIcon(code, couleur, taille)` dans Icons.kt, `WeatherRepository.kind(code)` → `WeatherKind` (soleil, lune, nuages, pluie, neige, mélange, orage, brouillard, vent, tornade, thermomètre si code inconnu). Barre du haut, page Météo, accueil guidé.
 Issue de UI UX Pro Max (style « Modern Dark Cinema », adapté : angles droits, pas de flou animé sur la puce Mali). L'utilisateur trouve les menus actuels (noir uni, gris, jaune ambre, focus blanc) « cheap ».
 - Fond des menus : l'image de l'accueil floutée **une fois** et assombrie (bitmap préparé, gratuit à l'affichage), au lieu du noir uni.
 - Panneaux translucides (blanc 5-8 %) avec filet blanc fin (8 %) ; deux colonnes façon tvOS : liste à gauche, à droite grande icône dessinée + valeur actuelle + explication.
@@ -127,6 +127,7 @@ Issue de UI UX Pro Max (style « Modern Dark Cinema », adapté : angles droits,
 - Notre `HomeButtonService` est **désactivé par chaque réinstallation** (confirmé) ; actuellement seul flar2.homebutton est actif et gère Home.
 
 ## Journal (une ligne par session, la plus récente en haut)
+- 2026-12-14 (midi) : icônes météo dessinées (fin de l'étape 11), compilé. Télé joignable au début puis plus du tout (rien installé). PROCHAINE SESSION : allumer la télé, installer, vérifier accueil guidé, mire, menus Ciné ambiant, icônes météo ; ensuite étape « réglages partagés par Google Drive » (roadmap).
 - 2026-12-14 (fin d'après-midi) : essai de l'utilisateur (YouTube connecté, plantage dernière rangée) → squelettes + correctif ; Watch Later vérifié (impossible) ; mire comme image par défaut (codée, pas commitée). Télé injoignable : rien d'installé. PROCHAINE SESSION : installer, vérifier l'accueil guidé et la mire, puis étape 11.
 - 2026-12-14 (après-midi) : étapes 9 (météo) et 10 (accueil guidé, Plex facultatif) codées et compilées, pas installées (l'utilisateur vérifiait la version précédente sur la télé). PROCHAINE SESSION : installer, parcourir l'accueil guidé, la page Météo, Réglages > Compte Plex.
 - 2026-12-14 (nuit, seul) : étapes 5, 6, 7 codées ; identifiants Google ajoutés ; version optimisée installée sur la télé ; réglages vérifiés par adb (2 défauts corrigés). Étape 8 abandonnée. PROCHAINE SESSION : connecter YouTube (code sur google.com/device), vérifier à l'œil (liste « Reste à vérifier »), pousser sur GitHub (PRIVACY.md).

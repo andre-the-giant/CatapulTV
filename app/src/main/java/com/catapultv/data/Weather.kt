@@ -13,6 +13,12 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
+/** Les sortes d'icônes météo (dessinées dans ui/Icons.kt). */
+enum class WeatherKind {
+    CLEAR, CLEAR_NIGHT, PARTLY, PARTLY_NIGHT, MOSTLY_CLOUDY, CLOUDY,
+    SHOWERS, SHOWERS_NIGHT, RAIN, SNOW, MIXED, THUNDER, FOG, WIND, TORNADO, UNKNOWN,
+}
+
 /** Conditions actuelles. [icon] : code d'icône d'Environnement Canada (0 à 48). */
 data class WeatherNow(val temperature: Int?, val condition: String, val icon: Int?)
 
@@ -203,22 +209,23 @@ object WeatherRepository {
             .replaceFirstChar { it.titlecase(Locale.CANADA_FRENCH) }
     }
 
-    /** Code d'icône d'Environnement Canada → emoji. */
-    fun emoji(code: Int?): String = when (code) {
-        0, 1, 5, 22 -> "☀️"
-        2 -> "⛅"
-        3, 4 -> "🌥️"
-        6, 36 -> "🌦️"
-        7, 8, 15, 16, 37, 38 -> "🌨️"
-        9, 19, 39, 46, 47 -> "⛈️"
-        10, 32, 33, 34 -> "☁️"
-        11, 12, 13, 14, 28 -> "🌧️"
-        17, 18, 26, 27 -> "❄️"
-        23, 24, 44, 45 -> "🌫️"
-        25, 40 -> "🌬️"
-        30, 31, 35 -> "🌙"
-        41, 42, 48 -> "🌪️"
-        43 -> "💨"
-        else -> "🌡️"
+    /** Code d'icône d'Environnement Canada → icône dessinée. */
+    fun kind(code: Int?): WeatherKind = when (code) {
+        0, 1, 5 -> WeatherKind.CLEAR
+        2, 22 -> WeatherKind.PARTLY
+        3, 4 -> WeatherKind.MOSTLY_CLOUDY
+        6 -> WeatherKind.SHOWERS
+        7, 8, 16, 17, 18, 25, 26, 27, 37, 38, 40 -> WeatherKind.SNOW
+        9, 19, 39, 46, 47 -> WeatherKind.THUNDER
+        10, 33, 34 -> WeatherKind.CLOUDY
+        11, 12, 13, 14, 28 -> WeatherKind.RAIN
+        15 -> WeatherKind.MIXED
+        23, 24, 44, 45 -> WeatherKind.FOG
+        43 -> WeatherKind.WIND
+        30, 31, 35 -> WeatherKind.CLEAR_NIGHT
+        32 -> WeatherKind.PARTLY_NIGHT
+        36 -> WeatherKind.SHOWERS_NIGHT
+        41, 42, 48 -> WeatherKind.TORNADO
+        else -> WeatherKind.UNKNOWN
     }
 }

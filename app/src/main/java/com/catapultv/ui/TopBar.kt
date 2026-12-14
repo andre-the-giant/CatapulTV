@@ -131,7 +131,7 @@ private fun WeatherPanel(weather: Weather?, focusable: Boolean, onClick: () -> U
             }
             // Maintenant : grande icône, température, condition en petit dessous.
             val now = weather.now
-            Text(WeatherRepository.emoji(now.icon), fontSize = 26.sp)
+            WeatherIcon(now.icon, Color.White, 30.dp)
             Spacer(Modifier.width(8.dp))
             Column {
                 Text(now.temperature.degrees(), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
@@ -147,7 +147,7 @@ private fun WeatherPanel(weather: Weather?, focusable: Boolean, onClick: () -> U
                 Spacer(Modifier.width(14.dp))
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(day.name, fontSize = 12.sp, color = TextSecondary)
-                    Text(WeatherRepository.emoji(day.icon), fontSize = 16.sp)
+                    WeatherIcon(day.icon, Color.White, 20.dp)
                     Row {
                         Text(day.high.degrees(), fontSize = 12.sp, color = Color.White)
                         Text(" ${day.low.degrees()}", fontSize = 12.sp, color = TextSecondary)
