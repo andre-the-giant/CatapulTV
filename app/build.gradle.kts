@@ -16,7 +16,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.catapultv"
+        applicationId = "com.yourwebsquad.catapultv"
         minSdk = 34
         targetSdk = 37
         versionCode = 1

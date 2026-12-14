@@ -76,12 +76,12 @@ Quelqu'un qui installe CatapulTV sur plusieurs télés doit pouvoir retrouver se
   - Mettre à jour `PRIVACY.md` : les réglages partagés sont stockés dans le Drive de l'utilisateur, nulle part ailleurs.
 - Écarté : copie par le Wi-Fi de la maison (plus compliqué, et pas de synchro entre deux maisons).
 
-## Éditeur : passer sous Your Web Squad ? (à décider, noté le 2026-12-14)
+## Éditeur : passer sous Your Web Squad (décidé le 2026-12-14, en cours : voir docs/PROGRESS.md)
 Aujourd'hui tout est au nom du compte Google perso du développeur (projet Google Cloud, écran de consentement YouTube). Idée : publier CatapulTV sous Your Web Squad et l'ajouter au portfolio des applis que YWS sait développer.
 À changer si on le fait (le plus tôt possible, ça coûte plus cher après une publication) :
 - **Projet Google Cloud** : ajouter le compte YWS comme propriétaire (ou recréer le projet sous YWS), e-mail d'assistance YWS sur l'écran de consentement, nouveaux identifiants dans `local.properties`.
 - **Page d'accueil + politique de confidentialité sur le domaine YWS** (pas sur GitHub) : c'est exigé pour faire vérifier l'appli par Google et retirer l'avertissement « Google n'a pas validé cette application » à la connexion YouTube.
-- **Identifiant de l'appli** : `com.catapultv` → par ex. `com.yourwebsquad.catapultv`. Sur la télé, c'est une nouvelle appli : réglages et connexions à refaire.
+- **Identifiant de l'appli** : `com.catapultv` → `com.yourwebsquad.catapultv` (fait le 2026-12-14). Sur la télé, c'est une nouvelle appli : réglages et connexions à refaire.
 - **Signature** : une vraie clé de publication YWS au lieu de la clé debug.
 - Nom « Your Web Squad » dans l'accueil guidé et les Réglages (le logo `yws_logo` est déjà là).
 - Si on vise le Play Store : compte développeur YWS, et vérifier les règles Google sur le service d'accessibilité (touche Home) et sur les lanceurs, qui risquent de bloquer la publication.
