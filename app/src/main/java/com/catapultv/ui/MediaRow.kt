@@ -51,6 +51,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.input.key.Key
@@ -79,7 +83,7 @@ private val CardShape = RectangleShape
 fun MediaRow(
     state: RowState,
     horizontalSpec: BringIntoViewSpec,
-    onItemFocused: (MediaItem) -> Unit,
+    onItemFocused: (item: MediaItem, index: Int) -> Unit,
     onRowFocused: () -> Unit,
     modifier: Modifier = Modifier,
     firstItemFocusRequester: FocusRequester? = null,
@@ -87,6 +91,8 @@ fun MediaRow(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val rowList = rememberLazyListState()
+    val backdrop = LocalBackdrop.current
+    var rowOrigin by remember { mutableStateOf(Offset.Zero) }
     var focusedIndex by remember { mutableIntStateOf(-1) } // -1 : le logo
     val row = state.row
     val fade = with(LocalDensity.current) { Safe.horizontal.toPx() }
@@ -115,18 +121,11 @@ fun MediaRow(
                         }
                         true
                     }
-                    // Bords gauche et droit en dégradé au lieu d'une coupure nette.
-                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    // Bords gauche et droit en dégradé, sans calque : on y redessine le fond qui est derrière.
+                    .onGloballyPositioned { rowOrigin = it.positionInRoot() }
                     .drawWithContent {
                         drawContent()
-                        val edge = (fade / size.width).coerceIn(0f, 0.5f)
-                        drawRect(
-                            Brush.horizontalGradient(
-                                0f to Color.Transparent, edge to Color.Black,
-                                1f - edge to Color.Black, 1f to Color.Transparent,
-                            ),
-                            blendMode = BlendMode.DstIn,
-                        )
+                        backdrop?.let { drawBackdropEdges(it, rowOrigin, fade) }
                     },
             ) {
                 item(key = "logo") {
@@ -145,7 +144,7 @@ fun MediaRow(
                         onFocused = {
                             focusedIndex = index
                             onRowFocused()
-                            onItemFocused(item)
+                            onItemFocused(item, index)
                             if (state.needsMore(index)) scope.launch { state.loadMore() }
                         },
                         modifier = if (index == 0 && firstItemFocusRequester != null)

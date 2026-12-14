@@ -1,82 +1,143 @@
 package com.catapultv.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Text
-import com.catapultv.data.MediaItem
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
-import coil3.compose.AsyncImage
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.toBitmap
+import kotlinx.coroutines.withTimeoutOrNull
+import com.catapultv.data.MediaItem
 
-/** Hauteur réservée au titre : le logo (s'il existe) y tient, le titre écrit aussi. */
-private val TitleHeight = 64.dp
+/** Distance parcourue par le titre en glissant. */
+private val TitleSlide = 90.dp
+
+/** Taille maximale du titre (logo ou texte), en haut à gauche. */
+private val TitleMaxWidth = 460.dp
+private val TitleMaxHeight = 150.dp
+
+/** Ombre légère : le texte reste lisible sur l'image. */
+private val Readable = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), blurRadius = 4f))
 
 /**
- * Le titre : logo du titre (comme dans Plex) s'il existe, sinon le titre écrit.
- * Le texte reste affiché pendant le chargement du logo et si le logo ne se charge pas.
+ * La vitrine : en haut à gauche le titre en grand (logo du titre comme dans Plex, sinon le titre écrit),
+ * en bas à droite, juste au-dessus des affiches, les infos, le résumé et les acteurs.
  */
 @Composable
-private fun HeroTitle(item: MediaItem) {
-    var logoShown by remember(item.logoUrl) { mutableStateOf(false) }
-    Box(Modifier.height(TitleHeight).fillMaxWidth(), contentAlignment = Alignment.BottomStart) {
-        if (!logoShown) {
-            Text(
-                item.title, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+fun Hero(item: MediaItem?, direction: Int, modifier: Modifier = Modifier) {
+    val slide = with(LocalDensity.current) { TitleSlide.roundToPx() }
+    val context = LocalContext.current
+    // Le titre ne change qu'une fois son logo chargé : l'ancien part tout de suite, le nouveau entre
+    // (glissé + fondu) avec son logo déjà prêt. Sans logo, ou s'il tarde plus de 2 s : le titre écrit.
+    var title by remember { mutableStateOf<TitleContent?>(null) }
+    LaunchedEffect(item?.id) {
+        title = null
+        val current = item ?: return@LaunchedEffect
+        val logo = current.logoUrl?.let { url ->
+            withTimeoutOrNull(2_000) {
+                val result = SingletonImageLoader.get(context).execute(ImageRequest.Builder(context).data(url).build())
+                (result as? SuccessResult)?.image?.toBitmap()?.asImageBitmap()
+            }
         }
-        if (item.logoUrl != null) {
-            AsyncImage(
-                model = item.logoUrl, contentDescription = item.title,
-                contentScale = ContentScale.Fit, alignment = Alignment.BottomStart,
-                onSuccess = { logoShown = true },
-                modifier = Modifier.height(TitleHeight).widthIn(max = 300.dp),
-            )
-        }
+        title = TitleContent(current.id, current.title, logo)
+    }
+    Box(modifier.fillMaxWidth()) {
+        // Titre : glisse depuis le côté où l'on va (droite → arrive de la droite) en apparaissant ;
+        // l'ancien part un peu de l'autre côté en s'effaçant. Simple fondu quand on change de rangée.
+        AnimatedContent(
+            targetState = title,
+            transitionSpec = {
+                if (direction == 0) {
+                    fadeIn(tween(300)) togetherWith fadeOut(tween(200))
+                } else {
+                    (slideInHorizontally(tween(380, easing = FastOutSlowInEasing)) { direction * slide } +
+                        fadeIn(tween(380))) togetherWith
+                        (slideOutHorizontally(tween(260)) { -direction * slide / 2 } + fadeOut(tween(200)))
+                } using SizeTransform(clip = false)
+            },
+            modifier = Modifier.align(Alignment.TopStart),
+            label = "title",
+        ) { current -> if (current != null) HeroTitle(current) }
+
+        // Description : apparaît ensuite, une fois le titre et l'image arrivés.
+        AnimatedContent(
+            targetState = item,
+            transitionSpec = { fadeIn(tween(300, delayMillis = 280)) togetherWith fadeOut(tween(150)) },
+            modifier = Modifier.align(Alignment.BottomEnd).fillMaxWidth(0.42f).padding(bottom = 10.dp),
+            label = "details",
+        ) { current -> if (current != null) HeroDetails(current) }
     }
 }
 
-/** La vitrine : titre (ou son logo), infos, résumé et acteurs de l'élément sélectionné. */
+/** Le titre en grand : le logo s'il existe ; le texte reste affiché pendant son chargement ou s'il échoue. */
+/** Ce que montre le titre : le logo (déjà chargé) ou, à défaut, le titre écrit. */
+private class TitleContent(val id: String, val text: String, val logo: ImageBitmap?)
+
 @Composable
-fun Hero(item: MediaItem?, modifier: Modifier = Modifier) {
-    AnimatedContent(
-        targetState = item,
-        transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(200)) },
-        modifier = modifier,
-        label = "hero",
-    ) { current ->
-        if (current == null) return@AnimatedContent
-        Column(Modifier.fillMaxWidth(0.42f)) {
-            HeroTitle(current)
-            Spacer(Modifier.height(16.dp))
-            Text(current.meta, fontSize = 12.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                current.summary, fontSize = 13.sp, color = Color.White, lineHeight = 18.sp,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(current.credits, fontSize = 11.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+private fun HeroTitle(title: TitleContent) {
+    if (title.logo != null) {
+        Image(
+            title.logo, contentDescription = title.text, contentScale = ContentScale.Fit, alignment = Alignment.TopStart,
+            modifier = Modifier.width(TitleMaxWidth).height(TitleMaxHeight),
+        )
+    } else {
+        Text(
+            title.text, fontSize = 48.sp, lineHeight = 52.sp, fontWeight = FontWeight.Bold, color = Color.White,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, style = Readable, modifier = Modifier.width(TitleMaxWidth),
+        )
+    }
+}
+
+/** Infos (année, durée, genres), résumé sur deux lignes, acteurs. */
+@Composable
+private fun HeroDetails(item: MediaItem) {
+    Column {
+        Text(item.meta, fontSize = 12.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, style = Readable)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            item.summary, fontSize = 13.sp, color = Color.White, lineHeight = 18.sp,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, style = Readable,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(item.credits, fontSize = 11.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, style = Readable)
     }
 }

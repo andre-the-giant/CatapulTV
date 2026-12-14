@@ -17,7 +17,11 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // Version optimisée pour la télé : la version de test (debuggable) tourne en grande partie
+            // sans optimisations d'ART, ce qui rend Compose très lent sur ce processeur.
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            signingConfig = signingConfigs.getByName("debug") // même clé : réinstallation sans perte de données
         }
     }
     compileOptions {

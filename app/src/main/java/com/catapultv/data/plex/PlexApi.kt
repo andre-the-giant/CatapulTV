@@ -175,9 +175,9 @@ class PlexApi(private val clientId: String) {
             meta = meta,
             summary = m.optString("summary"),
             credits = m.optJSONArray("Role").objects().take(4).joinToString(", ") { it.optString("tag") },
-            posterUrl = imageUrl(conn, poster, 240, 360),
+            posterUrl = imageUrl(conn, poster, 300, 450),
             backdropUrl = imageUrl(conn, art, 1280, 720),
-            logoUrl = imageUrl(conn, logo, 600, 240, png = true),
+            logoUrl = imageUrl(conn, logo, 1000, 400, png = true), // affiché jusqu'à 920 × 300 px
             watched = watched,
         )
     }

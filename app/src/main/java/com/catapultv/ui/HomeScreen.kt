@@ -43,6 +43,10 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import android.content.Context
+import coil3.SingletonImageLoader
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
 import com.catapultv.data.HomeRows
 import com.catapultv.data.MediaItem
 import kotlinx.coroutines.flow.first
@@ -82,6 +86,10 @@ fun HomeScreen() {
     val listState = rememberLazyListState()
     // Une cible de focus par rangée : sa première affiche (pour le focus initial et pour « haut »).
     val entryFocus = remember(rowStates) { rowStates.associateWith { FocusRequester() } }
+    val backdrop = rememberBackdropState()
+    // Sens du dernier déplacement, pour les transitions : +1 droite, -1 gauche, 0 changement de rangée.
+    var direction by remember { mutableIntStateOf(0) }
+    var lastFocus by remember { mutableStateOf(-1 to -1) } // (rangée, élément)
     val horizontalSpec = LocalBringIntoViewSpec.current
 
     // À chaque nouvelle liste de rangées : on charge la première page de toutes (pour savoir
@@ -89,6 +97,7 @@ fun HomeScreen() {
     LaunchedEffect(rowStates) {
         focusedItem = null
         focusedRow = 0
+        lastFocus = -1 to -1
         listState.scrollToItem(0)
         rowStates.forEach { launch { it.loadMore() } }
         // On observe aussi « a-t-elle des éléments » : la rangée elle-même ne change pas quand ils arrivent.
@@ -109,21 +118,19 @@ fun HomeScreen() {
     val topBarAlpha by animateFloatAsState(if (focusedRow == 0) 1f else 0f, tween(300), label = "topbar")
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        // 1. Fond : dégradé aux couleurs de l'image, image réduite en haut à droite.
-        Backdrop(focusedItem)
-        // 2. Léger assombrissement en bas, sous les rangées.
-        Box(Modifier.fillMaxSize().background(
-            Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.5f))
-        ))
+      CompositionLocalProvider(LocalBackdrop provides backdrop) {
+        // 1. Fond préparé d'avance : dégradé aux couleurs de l'image, image réduite en haut à droite, bas assombri.
+        Backdrop(focusedItem, backdrop, direction)
 
-        // 3. Contenu (barre du haut remontée : demi-marge).
+        // 2. Contenu (barre du haut remontée : demi-marge).
         Column(Modifier.fillMaxSize().padding(top = Safe.vertical / 2)) {
             TopBar(Modifier.padding(horizontal = Safe.horizontal).alpha(topBarAlpha), buttonsFocusable = focusedRow == 0,
                 onEditRows = { scope.launch { homeRows.editRows() } },
             )
             Hero(
                 item = focusedItem,
-                modifier = Modifier.padding(horizontal = Safe.horizontal).padding(top = 28.dp).weight(1f),
+                direction = direction,
+                modifier = Modifier.padding(horizontal = Safe.horizontal).padding(top = 20.dp).weight(1f),
             )
             CompositionLocalProvider(LocalBringIntoViewSpec provides NoAutoScroll) {
                 LazyColumn(
@@ -150,28 +157,46 @@ fun HomeScreen() {
                                 }
                             }
                             true
-                        }
-                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .drawWithContent {
-                            drawContent()
-                            drawRect(
-                                // Seul l'aperçu de la rangée suivante s'efface.
-                                Brush.verticalGradient(RowHeight / RowsAreaHeight to Color.Black, 1f to Color.Transparent),
-                                blendMode = BlendMode.DstIn,
-                            )
                         },
                 ) {
                     itemsIndexed(visibleRows, key = { _, state -> System.identityHashCode(state) }) { index, state ->
                         MediaRow(
                             state = state,
+                            // Aperçu de la rangée suivante atténué (ModulateAlpha : sans calque, presque gratuit).
+                            modifier = Modifier.graphicsLayer {
+                                alpha = if (index == focusedRow) 1f else 0.35f
+                                compositingStrategy = CompositingStrategy.ModulateAlpha
+                            },
                             horizontalSpec = horizontalSpec,
-                            onItemFocused = { focusedItem = it },
+                            onItemFocused = { item, i ->
+                                direction = if (lastFocus.first == index) (i - lastFocus.second).coerceIn(-1, 1) else 0
+                                lastFocus = index to i
+                                focusedItem = item
+                                prefetchAround(context, state.items, i, direction)
+                            },
                             onRowFocused = { focusedRow = index },
                             firstItemFocusRequester = entryFocus[state],
                         )
                     }
                 }
             }
+        }
+      }
+    }
+}
+
+/**
+ * Précharge les logos et images de fond des voisins (les deux suivants dans le sens où l'on va, et le précédent) :
+ * en avançant normalement, ils sont déjà là quand on arrive dessus.
+ */
+private fun prefetchAround(context: Context, items: List<MediaItem>, index: Int, direction: Int) {
+    val step = if (direction == 0) 1 else direction
+    val loader = SingletonImageLoader.get(context)
+    listOf(index + step, index + 2 * step, index - step).mapNotNull(items::getOrNull).forEach { item ->
+        item.logoUrl?.let { loader.enqueue(ImageRequest.Builder(context).data(it).build()) }
+        // Image de fond : sur le disque seulement (le fond la relit et la prépare quand on arrive dessus).
+        item.backdropUrl?.let {
+            loader.enqueue(ImageRequest.Builder(context).data(it).memoryCachePolicy(CachePolicy.DISABLED).build())
         }
     }
 }

@@ -16,6 +16,9 @@
         android:banner="@drawable/banner"
         android:theme="@style/Theme.CatapulTV">
 
+        <!-- Permet de mesurer les performances de la version optimisée (simpleperf). -->
+        <profileable android:shell="true" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

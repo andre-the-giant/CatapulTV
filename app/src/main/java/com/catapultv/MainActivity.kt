@@ -1,6 +1,10 @@
 package com.catapultv
 
+import android.content.pm.ApplicationInfo
 import android.os.Bundle
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -21,7 +25,13 @@ class MainActivity : ComponentActivity() {
             // Images : fondu à l'apparition.
             setSingletonImageLoaderFactory { context -> ImageLoader.Builder(context).crossfade(true).build() }
             CatapulTheme {
-                HomeScreen()
+                // Un service d'accessibilité est actif (touche Home) : Compose recalcule alors tout l'arbre
+                // d'accessibilité à chaque mouvement (≈ 40 % du temps). Personne n'utilise de lecteur d'écran
+                // ici : la version optimisée n'expose rien. La version de test le garde, pour lire l'écran par adb.
+                val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+                Box(if (debuggable) Modifier else Modifier.clearAndSetSemantics { }) {
+                    HomeScreen()
+                }
             }
         }
     }
