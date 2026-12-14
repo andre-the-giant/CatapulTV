@@ -88,6 +88,8 @@ import kotlinx.coroutines.launch
 private val PosterWidth = 110.dp
 private val PosterHeight = 165.dp
 private val LogoHeight = PosterHeight / 2
+private val WideHeight = 118.dp // miniatures de vidéos (16:9)
+private val WideWidth = WideHeight * 16 / 9
 private val AppTileHeight = 100.dp
 private val AppTileWidth = AppTileHeight * 16 / 9
 private val CardShape = RectangleShape
@@ -165,7 +167,7 @@ fun MediaRow(
                     if (appPackage != null) {
                         AppTile(item, onClick = { launchApp(context, appPackage) }, onFocused = onFocused, modifier = focusModifier)
                     } else {
-                        PosterCard(item, onClick = { openItem(context, item, row.appPackage) }, onFocused = onFocused, modifier = focusModifier)
+                        PosterCard(item, row.wide, onClick = { openItem(context, item, row.appPackage) }, onFocused = onFocused, modifier = focusModifier)
                     }
                 }
             }
@@ -174,11 +176,11 @@ fun MediaRow(
 }
 
 @Composable
-private fun PosterCard(item: MediaItem, onClick: () -> Unit, onFocused: () -> Unit, modifier: Modifier) {
+private fun PosterCard(item: MediaItem, wide: Boolean, onClick: () -> Unit, onFocused: () -> Unit, modifier: Modifier) {
     Card(
         onClick = onClick,
         modifier = modifier
-            .size(PosterWidth, PosterHeight)
+            .then(if (wide) Modifier.size(WideWidth, WideHeight) else Modifier.size(PosterWidth, PosterHeight))
             .onFocusChanged { if (it.isFocused) onFocused() },
         shape = CardDefaults.shape(CardShape),
         scale = CardDefaults.scale(focusedScale = 1.08f),
@@ -204,6 +206,13 @@ private fun PosterCard(item: MediaItem, onClick: () -> Unit, onFocused: () -> Un
                 )
             }
             item.watch?.let { WatchBadge(it) }
+            item.badge?.let {
+                Text(
+                    it, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
+                        .background(Color(0xCC000000)).padding(horizontal = 4.dp, vertical = 1.dp),
+                )
+            }
         }
     }
 }

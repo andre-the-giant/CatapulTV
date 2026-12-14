@@ -1,0 +1,65 @@
+package com.catapultv.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+import com.catapultv.data.YouTubeLogin
+
+/** Connexion du compte YouTube : grand code à saisir sur google.com/device. Retour annule. */
+@Composable
+fun YouTubeLoginScreen(login: YouTubeLogin, onCancel: () -> Unit) {
+    BackHandler(onBack = onCancel)
+    Box(Modifier.fillMaxSize().background(ScreenBackground), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.width(640.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text("Connexion à YouTube", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Spacer(Modifier.height(28.dp))
+            if (login.code != null) {
+                Text(
+                    "Sur un téléphone ou un ordinateur, va sur",
+                    fontSize = 18.sp, color = TextSecondary, textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(login.url.removePrefix("https://").removePrefix("www."), fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = Accent)
+                Spacer(Modifier.height(18.dp))
+                Text("et saisis ce code :", fontSize = 18.sp, color = TextSecondary)
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    login.code, fontSize = 56.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                    fontFamily = FontFamily.Monospace, letterSpacing = 6.sp,
+                    modifier = Modifier.background(Panel).padding(horizontal = 28.dp, vertical = 10.dp),
+                )
+                Spacer(Modifier.height(24.dp))
+                Text(
+                    "Choisis ton compte, puis accepte l'accès en lecture seule. Si Google affiche « appli non validée » : " +
+                        "Paramètres avancés > Accéder à CatapulTV.",
+                    fontSize = 14.sp, color = TextSecondary, textAlign = TextAlign.Center,
+                )
+            } else {
+                Text(login.message, fontSize = 18.sp, color = TextSecondary, textAlign = TextAlign.Center)
+            }
+            Spacer(Modifier.height(28.dp))
+            Text("Retour pour annuler", fontSize = 13.sp, color = TextSecondary.copy(alpha = 0.6f))
+        }
+    }
+}

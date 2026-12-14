@@ -16,10 +16,10 @@ Référence visuelle : l'accueil de l'appli Plex sur la télé (photo envoyée p
   - Les rangées tronquées (bas de l'écran, bords) s'effacent en dégradé, pas de coupure nette.
 - **OK sur un élément** : ouvre sa fiche dans l'appli (film Plex) ou la vidéo dans YouTube.
 
-## Rangées paramétrables (Réglages > Rangées)
+## Rangées paramétrables (Réglages > Rangées de l'accueil)
 Ajouter, retirer, réordonner. Pour chaque rangée : l'appli, puis la source.
 - **Plex** : films, séries, « en cours », bibliothèques partagées par un ami (via le compte Plex). Faisable.
-- **YouTube** : abonnements (faisable), playlists (avec connexion Google). Recommandations et historique : plus fournis par YouTube aux applis externes → alternative possible : tendances au Canada.
+- **YouTube** : abonnements, tendances au Canada, vidéos aimées, playlists (connexion Google, lecture seule). Recommandations, historique et « À regarder plus tard » : plus fournis par YouTube aux applis externes.
 - **Netflix / Prime Video** : pas d'API publique. Pour l'instant, simples tuiles logo dans la rangée « Applis ». À vérifier plus tard : lire leurs suggestions via Google TV (non garanti).
 - **Rangée « Applis »** (validée) : une rangée de tuiles d'applications, choisies et ordonnées dans Réglages > Applis de l'accueil, **toujours la première rangée** (changé le 2026-12-14).
 

@@ -1,7 +1,15 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// Identifiants Google (YouTube) : dans local.properties, jamais commité. Voir docs/PROGRESS.md, étape 7.
+val localProps = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+fun localProp(name: String) = "\"" + (localProps.getProperty(name) ?: "").trim() + "\""
 
 android {
     namespace = "com.catapultv"
@@ -13,6 +21,8 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("String", "YOUTUBE_CLIENT_ID", localProp("youtube.clientId"))
+        buildConfigField("String", "YOUTUBE_CLIENT_SECRET", localProp("youtube.clientSecret"))
     }
 
     buildTypes {
@@ -30,6 +40,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

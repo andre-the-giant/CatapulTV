@@ -47,8 +47,10 @@ import android.content.Context
 import coil3.SingletonImageLoader
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
+import com.catapultv.data.CityStore
 import com.catapultv.data.HomeRows
 import com.catapultv.data.MediaItem
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -58,6 +60,9 @@ private val RowHeight = 190.dp
 
 /** Zone des rangées, en bas de l'écran : une rangée complète + juste le haut de la suivante. */
 private val RowsAreaHeight = RowHeight + 28.dp
+
+/** Page des réglages affichée à la place de l'accueil. */
+private enum class SettingsPage { NONE, MAIN, CITY }
 
 /** La colonne des rangées ne défile jamais toute seule vers l'élément sélectionné : c'est nous qui la calons. */
 private val NoAutoScroll = object : BringIntoViewSpec {
@@ -76,20 +81,39 @@ fun HomeScreen() {
     LaunchedEffect(homeRows) { homeRows.run() }
     // Portée qui survit à l'écran « Mes rangées » (déclarée avant le retour anticipé ci-dessous).
     val scope = rememberCoroutineScope()
-    // Réglages ouverts (OK sur ⚙).
-    var showSettings by remember { mutableStateOf(false) }
-    // Choix des rangées Plex (première connexion ou Réglages) ou des applis, à la place de l'accueil.
+    val cityStore = remember { CityStore(context) }
+    // Réglages ouverts (OK sur ⚙), et la sous-page « Ville de la météo ».
+    var settings by remember { mutableStateOf(SettingsPage.NONE) }
+    var youtubeLoginJob by remember { mutableStateOf<Job?>(null) }
+    // Écrans de réglage à la place de l'accueil (choix des rangées à la première connexion Plex, etc.).
     homeRows.editor?.let { RowsEditorScreen(it); return }
     homeRows.appsEditor?.let { AppsEditorScreen(it); return }
-    if (showSettings) {
-        SettingsScreen(
-            plexConnected = homeRows.plexConnected,
-            // Une fois le choix fait, l'accueil est refait : on y revient directement.
-            onApps = { showSettings = false; scope.launch { homeRows.editApps() } },
-            onPlexRows = { showSettings = false; scope.launch { homeRows.editRows() } },
-            onClose = { showSettings = false },
-        )
-        return
+    homeRows.youtubeLogin?.let { YouTubeLoginScreen(it, onCancel = { youtubeLoginJob?.cancel() }); return }
+    when (settings) {
+        SettingsPage.MAIN -> {
+            SettingsScreen(
+                plexConnected = homeRows.plexConnected,
+                youtube = homeRows.youtube,
+                cityId = cityStore.cityId,
+                // Une fois le choix fait, l'accueil est refait : on y revient directement.
+                onApps = { settings = SettingsPage.NONE; scope.launch { homeRows.editApps() } },
+                onRows = { settings = SettingsPage.NONE; scope.launch { homeRows.editRows() } },
+                onYouTubeLogin = { settings = SettingsPage.NONE; youtubeLoginJob = scope.launch { homeRows.loginYouTube() } },
+                onYouTubeLogout = { homeRows.logoutYouTube() },
+                onCity = { settings = SettingsPage.CITY },
+                onClose = { settings = SettingsPage.NONE },
+            )
+            return
+        }
+        SettingsPage.CITY -> {
+            CityPickerScreen(
+                currentId = cityStore.cityId,
+                onPick = { cityStore.set(it); settings = SettingsPage.MAIN },
+                onClose = { settings = SettingsPage.MAIN },
+            )
+            return
+        }
+        SettingsPage.NONE -> Unit
     }
     val rowStates = homeRows.rows
     // Les rangées vides (source vide ou en erreur) sont masquées.
@@ -139,7 +163,8 @@ fun HomeScreen() {
         // 2. Contenu (barre du haut remontée : demi-marge).
         Column(Modifier.fillMaxSize().padding(top = Safe.vertical / 2)) {
             TopBar(Modifier.padding(horizontal = Safe.horizontal).alpha(topBarAlpha), buttonsFocusable = focusedRow == 0,
-                onSettings = { showSettings = true },
+                cityId = cityStore.cityId,
+                onSettings = { settings = SettingsPage.MAIN },
             )
             Hero(
                 item = focusedItem,

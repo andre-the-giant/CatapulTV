@@ -16,12 +16,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
@@ -31,20 +35,29 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import com.catapultv.data.loadCities
+import com.catapultv.data.youtube.YouTubeAccount
 
 /**
- * Réglages de CatapulTV (OK sur ⚙) : applis de l'accueil, rangées Plex, réglages de la télé.
- * Retour revient à l'accueil.
+ * Réglages de CatapulTV (OK sur ⚙) : applis et rangées de l'accueil, compte YouTube, ville de la météo,
+ * réglages de la télé. Retour revient à l'accueil.
  */
 @Composable
 fun SettingsScreen(
     plexConnected: Boolean,
+    youtube: YouTubeAccount,
+    cityId: String,
     onApps: () -> Unit,
-    onPlexRows: () -> Unit,
+    onRows: () -> Unit,
+    onYouTubeLogin: () -> Unit,
+    onYouTubeLogout: () -> Unit,
+    onCity: () -> Unit,
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
     val firstFocus = remember { FocusRequester() }
+    val cityName = remember(cityId) { loadCities(context).firstOrNull { it.id == cityId }?.name ?: cityId }
+    var confirmLogout by remember { mutableStateOf(false) }
     RequestInitialFocus(firstFocus)
     BackHandler(onBack = onClose)
 
@@ -59,9 +72,9 @@ fun SettingsScreen(
         }
         Spacer(Modifier.height(4.dp))
         Text("Retour pour revenir à l'accueil.", fontSize = 14.sp, color = TextSecondary)
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(24.dp))
 
-        Column(Modifier.width(560.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.width(600.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SettingsEntry(
                 title = "Applis de l'accueil",
                 description = "Choisir les applis de la première rangée et leur ordre.",
@@ -69,11 +82,34 @@ fun SettingsScreen(
                 modifier = Modifier.focusRequester(firstFocus),
             )
             SettingsEntry(
-                title = "Rangées Plex",
-                description = if (plexConnected) "Bibliothèques et contenus affichés, et leur ordre."
+                title = "Rangées de l'accueil",
+                description = if (plexConnected) "Ajouter, retirer, réordonner les rangées Plex et YouTube."
                 else "Disponible une fois connecté à Plex.",
                 enabled = plexConnected,
-                onClick = onPlexRows,
+                onClick = onRows,
+            )
+            SettingsEntry(
+                title = "Compte YouTube",
+                description = when {
+                    !youtube.configured -> "Identifiants Google manquants dans la compilation (voir docs/PROGRESS.md, étape 7)."
+                    !youtube.connected -> "Non connecté. OK pour se connecter avec un code sur google.com/device."
+                    confirmLogout -> "OK encore une fois pour déconnecter le compte."
+                    else -> "Connecté${youtube.accountName?.let { " : $it" } ?: ""}. OK pour se déconnecter."
+                },
+                enabled = youtube.configured,
+                onClick = {
+                    when {
+                        !youtube.connected -> onYouTubeLogin()
+                        confirmLogout -> { confirmLogout = false; onYouTubeLogout() }
+                        else -> confirmLogout = true
+                    }
+                },
+                onFocusLost = { confirmLogout = false },
+            )
+            SettingsEntry(
+                title = "Ville de la météo",
+                description = "$cityName (Environnement Canada).",
+                onClick = onCity,
             )
             SettingsEntry(
                 title = "Réglages de la télé",
@@ -92,11 +128,12 @@ private fun SettingsEntry(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    onFocusLost: () -> Unit = {},
 ) {
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth().height(72.dp),
+        modifier = modifier.fillMaxWidth().height(68.dp).onFocusChanged { if (!it.isFocused) onFocusLost() },
         shape = ClickableSurfaceDefaults.shape(RectangleShape),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = Panel, contentColor = Color.White,

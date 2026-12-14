@@ -137,7 +137,9 @@ private fun HeroTitle(title: TitleContent) {
         )
     } else {
         Text(
-            title.text, fontSize = 48.sp, lineHeight = 52.sp, fontWeight = FontWeight.Bold, color = Color.White,
+            // Titres longs (vidéos YouTube) : plus petits, pour tenir sur deux lignes.
+            title.text, fontSize = if (title.text.length > 32) 32.sp else 48.sp,
+            lineHeight = if (title.text.length > 32) 38.sp else 52.sp, fontWeight = FontWeight.Bold, color = Color.White,
             maxLines = 2, overflow = TextOverflow.Ellipsis, style = Readable, modifier = Modifier.width(TitleMaxWidth),
         )
     }

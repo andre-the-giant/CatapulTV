@@ -17,6 +17,7 @@ data class MediaItem(
     val openUri: String? = null,          // lien qui ouvre la fiche dans l'appli de la rangée
     val ratings: List<Rating> = emptyList(), // notes (IMDb, Rotten Tomatoes, TMDB)
     val appPackage: String? = null,       // élément qui est une appli (rangée « Applis ») : OK la lance
+    val badge: String? = null,            // petite étiquette en bas à droite de la carte (durée d'une vidéo)
 )
 
 /** Une note : sa source (« IMDb », « 🍅 » critiques Rotten Tomatoes, « 🍿 » public, « TMDB ») et sa valeur affichée. */
@@ -44,4 +45,5 @@ data class HomeRow(
     val appPackage: String,
     val source: RowSource,
     val kind: RowKind = RowKind.MEDIA,
+    val wide: Boolean = false, // cartes 16:9 (miniatures de vidéos) au lieu d'affiches
 )

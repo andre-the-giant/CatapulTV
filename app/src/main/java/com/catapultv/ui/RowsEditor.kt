@@ -52,7 +52,9 @@ import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.catapultv.data.OrderedSelection
+import com.catapultv.data.RowSpec
 import com.catapultv.data.RowsEditorState
+import com.catapultv.data.youtube.YouTubeContent
 import com.catapultv.data.plex.PlexContent
 import com.catapultv.data.plex.PlexRowSpec
 import kotlinx.coroutines.launch
@@ -64,8 +66,8 @@ internal val Panel = Color(0xFF16161D)
 internal val ScreenBackground = Color(0xFF0C0C10)
 
 /**
- * « Mes rangées » : à gauche une grille bibliothèques × contenus (cases à cocher),
- * à droite les rangées de l'accueil dans l'ordre (OK prend une rangée, haut/bas la déplace, OK la pose).
+ * « Rangées de l'accueil » : à gauche une grille bibliothèques Plex × contenus (cases à cocher), puis les rangées
+ * YouTube, à droite les rangées de l'accueil dans l'ordre (OK prend une rangée, haut/bas la déplace, OK la pose).
  * Retour enregistre et ferme (s'il y a au moins une rangée).
  */
 @Composable
@@ -75,7 +77,7 @@ fun RowsEditorScreen(state: RowsEditorState) {
     BackHandler(enabled = state.selected.isNotEmpty()) { state.finish() }
 
     EditorFrame(
-        title = "Rangées Plex",
+        title = "Rangées de l'accueil",
         hint = "Coche ce que tu veux voir. À droite, OK sur une rangée pour la déplacer avec ▲ ▼, puis OK pour la poser.",
         leftWidth = NameColumn + ChoiceColumn * 3,
         left = {
@@ -91,7 +93,7 @@ fun RowsEditorScreen(state: RowsEditorState) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(Divider))
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
                 var first = true
-                state.catalog.forEach { libs ->
+                state.plexCatalog.forEach { libs ->
                     item(key = "server-${libs.server.id}") {
                         Row(Modifier.padding(top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.Bottom) {
                             Text(libs.server.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Accent)
@@ -119,7 +121,9 @@ fun RowsEditorScreen(state: RowsEditorState) {
                                     overflow = TextOverflow.Ellipsis, modifier = Modifier.width(NameColumn).padding(end = 12.dp),
                                 )
                                 PlexContent.entries.forEachIndexed { i, content ->
-                                    val spec = PlexRowSpec(libs.server.id, libs.server.name, section.key, section.title, section.type, content)
+                                    val spec = RowSpec.Plex(
+                                        PlexRowSpec(libs.server.id, libs.server.name, section.key, section.title, section.type, content)
+                                    )
                                     Box(Modifier.width(ChoiceColumn), contentAlignment = Alignment.Center) {
                                         CheckCell(
                                             checked = state.isSelected(spec),
@@ -132,15 +136,47 @@ fun RowsEditorScreen(state: RowsEditorState) {
                         }
                     }
                 }
+                // --- YouTube : une case par rangée possible (abonnements, tendances, aimées, playlists) ---
+                item(key = "youtube") {
+                    Row(Modifier.padding(top = 22.dp, bottom = 4.dp), verticalAlignment = Alignment.Bottom) {
+                        Text("YouTube", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Accent)
+                        Text(
+                            state.youtube.note?.let { "   $it" } ?: "", fontSize = 13.sp, color = TextSecondary,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                state.youtube.options.forEach { spec ->
+                    val isFirst = first
+                    first = false
+                    item(key = "yt-${spec.id}") {
+                        Row(Modifier.height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                spec.name, fontSize = 16.sp, color = Color.White, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis, modifier = Modifier.width(NameColumn).padding(end = 12.dp),
+                            )
+                            Box(Modifier.width(ChoiceColumn), contentAlignment = Alignment.Center) {
+                                CheckCell(
+                                    checked = state.isSelected(spec),
+                                    onClick = { state.toggle(spec) },
+                                    modifier = if (isFirst) Modifier.focusRequester(firstFocus) else Modifier,
+                                )
+                            }
+                            if (spec.content == YouTubeContent.PLAYLIST) {
+                                Text("playlist", fontSize = 13.sp, color = TextSecondary)
+                            }
+                        }
+                    }
+                }
             }
         },
         right = {
             OrderColumn(
                 state = state,
-                countLabel = { n -> "Accueil  ·  $n rangée${if (n > 1) "s" else ""} Plex" },
+                countLabel = { n -> "Accueil (après les applis)  ·  $n rangée${if (n > 1) "s" else ""}" },
                 emptyText = "Aucune rangée pour l'instant.\nCoche des cases à gauche.",
-                title = { it.sectionTitle },
-                subtitle = { "${it.content.label.replaceFirstChar { c -> c.uppercase() }} · ${it.serverName}" },
+                title = { it.name },
+                subtitle = { it.subtitle },
                 doneEnabled = state.selected.isNotEmpty(),
                 onDone = state::finish,
             )
