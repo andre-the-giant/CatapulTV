@@ -1,5 +1,6 @@
 package com.catapultv.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.Image
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -37,49 +37,90 @@ import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.Text
 import androidx.compose.foundation.BorderStroke
-import com.catapultv.data.HomeRow
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import com.catapultv.data.MediaItem
+import com.catapultv.data.RowState
+import kotlinx.coroutines.launch
 
 private val PosterWidth = 110.dp
 private val PosterHeight = 165.dp
 private val CardShape = RoundedCornerShape(8.dp)
 
-/** Une rangée : titre, puis tuile logo de l'appli, puis les affiches. */
+/** Une rangée : titre, puis tuile logo de l'appli, puis les affiches (chargées par pages). */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MediaRow(
-    row: HomeRow,
+    state: RowState,
+    horizontalSpec: BringIntoViewSpec,
     onItemFocused: (MediaItem) -> Unit,
     onRowFocused: () -> Unit,
     modifier: Modifier = Modifier,
     firstItemFocusRequester: FocusRequester? = null,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val row = state.row
+    val fade = with(LocalDensity.current) { Safe.horizontal.toPx() }
+
+    LaunchedEffect(state) { if (state.items.isEmpty()) state.loadMore() }
+
     Column(modifier) {
         Text(
-            buildString { append(row.title); append("  ·  "); append(row.appName) },
+            row.title + "  ·  " + row.appName,
             fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
             modifier = Modifier.padding(start = Safe.horizontal),
         )
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = Safe.horizontal, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            item(key = "logo") {
-                AppLogoTile(
-                    packageName = row.appPackage,
-                    appName = row.appName,
-                    onClick = { launchApp(context, row.appPackage) },
-                    onFocused = onRowFocused,
-                )
-            }
-            items(row.items, key = { it.id }) { item ->
-                val requester = if (item == row.items.first()) firstItemFocusRequester else null
-                PosterCard(
-                    item = item,
-                    onClick = { launchApp(context, row.appPackage) },
-                    onFocused = { onRowFocused(); onItemFocused(item) },
-                    modifier = if (requester != null) Modifier.focusRequester(requester) else Modifier,
-                )
+        // Défilement horizontal : comportement TV par défaut (la rangée verticale, elle, ne bouge pas seule).
+        CompositionLocalProvider(LocalBringIntoViewSpec provides horizontalSpec) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = Safe.horizontal, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier
+                    // Bords gauche et droit en dégradé au lieu d'une coupure nette.
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        val edge = (fade / size.width).coerceIn(0f, 0.5f)
+                        drawRect(
+                            Brush.horizontalGradient(
+                                0f to Color.Transparent, edge to Color.Black,
+                                1f - edge to Color.Black, 1f to Color.Transparent,
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    },
+            ) {
+                item(key = "logo") {
+                    AppLogoTile(
+                        packageName = row.appPackage,
+                        appName = row.appName,
+                        onClick = { launchApp(context, row.appPackage) },
+                        onFocused = onRowFocused,
+                    )
+                }
+                itemsIndexed(state.items, key = { _, it -> it.id }) { index, item ->
+                    PosterCard(
+                        item = item,
+                        onClick = { launchApp(context, row.appPackage) },
+                        onFocused = {
+                            onRowFocused()
+                            onItemFocused(item)
+                            if (state.needsMore(index)) scope.launch { state.loadMore() }
+                        },
+                        modifier = if (index == 0 && firstItemFocusRequester != null)
+                            Modifier.focusRequester(firstItemFocusRequester) else Modifier,
+                    )
+                }
             }
         }
     }

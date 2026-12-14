@@ -11,6 +11,9 @@ Référence visuelle : l'accueil de l'appli Plex sur la télé (photo envoyée p
   - Chaque rangée **commence par le logo de l'appli** (OK dessus ouvre l'appli).
   - Gauche/droite fait défiler les éléments (environ 6-7 visibles). Élément sélectionné agrandi + contour clair. Coche « déjà vu » quand la source le dit.
   - Chaque déplacement charge les détails de l'élément et change le fond.
+  - Défilement sans fin, par pages : 10 éléments chargés au départ ; quand on arrive à ~5 du dernier chargé, on charge les 10 suivants en avance, et ainsi de suite. Pas de rebouclage.
+  - La rangée sélectionnée reste toujours calée en haut de la zone des rangées.
+  - Les rangées tronquées (bas de l'écran, bords) s'effacent en dégradé, pas de coupure nette.
 - **OK sur un élément** : ouvre sa fiche dans l'appli (film Plex) ou la vidéo dans YouTube.
 
 ## Rangées paramétrables (Réglages > Rangées)

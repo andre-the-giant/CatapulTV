@@ -10,7 +10,10 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 - Stack : Kotlin, Compose for TV (tv-material 1.1.0), Compose BOM 2026.08.00, AGP 9.2.1 (Kotlin intégré), plugin Compose 2.4.10, Gradle 9.4.1 (wrapper), compileSdk/targetSdk 37, minSdk 34. Météo : Open-Meteo (sans clé).
 - Build : `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"; ./gradlew assembleDebug`
 - Installer : `adb -s 192.168.0.48:5555 install -r app/build/outputs/apk/debug/app-debug.apk` puis `adb -s 192.168.0.48:5555 shell am start -n com.catapultv/.MainActivity`
-- Code : `app/src/main/java/com/catapultv/` → `MainActivity`, `data/` (modèles + FakeData), `ui/` (HomeScreen, Hero, MediaRow, TopBar, Theme).
+- Code : `app/src/main/java/com/catapultv/` → `MainActivity`, `data/` (Models : MediaItem, RowSource, HomeRow ; RowState : pagination ; FakeData : sources factices infinies), `ui/` (HomeScreen, Hero, MediaRow, TopBar, Theme).
+- Pagination : une rangée = un `RowSource.loadPage(offset, limit)`. `RowState` charge 10 éléments, puis 10 de plus quand l'élément sélectionné est à 5 de la fin. Plex/YouTube n'auront qu'à implémenter `RowSource`.
+- Défilement : la colonne des rangées ne défile pas seule (`BringIntoViewSpec` à 0) ; `HomeScreen` cale la rangée sélectionnée en haut avec `animateScrollToItem`. Bords des rangées en dégradé (masque `BlendMode.DstIn`).
+- Test sans regarder l'écran : `adb shell uiautomator dump /sdcard/u.xml && adb shell cat /sdcard/u.xml | grep -oE 'text="[^"]+"'` liste les textes affichés.
 - Note : le crash `com.sony.dtv.airplayserver` dans logcat est un service Sony, sans rapport avec nous.
 - Règles : demander la permission avant CHAQUE action (code, install d'outil, commit, push, install sur la télé).
   Commits : message d'UNE ligne, aucun Co-Authored-By ni mention d'attribution.
@@ -21,7 +24,7 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 | # | Étape | État |
 |---|---|---|
 | 0 | Conception : roadmap.md + ce fichier | ✅ fait |
-| 1 | Squelette : projet Kotlin/Compose for TV, appli HOME, fond plein écran + vitrine + rangées avec données factices, barre du haut (heure/date) | ✅ installé sur la télé, test utilisateur en cours |
+| 1 | Squelette : projet Kotlin/Compose for TV, appli HOME, fond plein écran + vitrine + rangées avec données factices, barre du haut (heure/date) | ✅ fait (+ retours : rangée calée en haut, dégradés, pagination factice) |
 | 2 | Touche Home via service d'accessibilité (sans toucher au paquet Google TV) | à faire |
 | 3 | Barre du haut complète : météo du jour + 5 jours (Open-Meteo, Kingston), réseau, réglages | à faire |
 | 4 | Plex : connexion au compte (code PIN plex.tv/link), rangées films / séries / en cours, serveur de l'ami, vitrine avec image et détails, OK ouvre la fiche dans Plex | à faire |
@@ -30,7 +33,13 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 | 7 | YouTube : connexion Google, abonnements, playlists, tendances Canada, OK ouvre la vidéo | à faire |
 | 8 | Écran de veille photos (reporté, méthode à choisir) | plus tard |
 
+## Prochaine étape : 2, touche Home
+- Sur cette télé, Home ouvre toujours l'accueil Google TV, même si CatapulTV déclare HOME. Button Mapper ne capte pas Home.
+- Piste : comme le « Home Button Fix » de LTvLauncher (qui marche sur cette télé), un AccessibilityService qui détecte l'arrivée au premier plan de l'accueil Google TV (événement TYPE_WINDOW_STATE_CHANGED, paquet du launcher Google TV, à vérifier avec `adb shell dumpsys activity activities`) et relance aussitôt CatapulTV. L'utilisateur devra activer le service dans Paramètres > Accessibilité (ou via `adb shell settings put secure enabled_accessibility_services`, à demander d'abord).
+- Ne JAMAIS désactiver le paquet Google TV.
+
 ## Journal (une ligne par session, la plus récente en haut)
+- 2026-12-13 : retours étape 1 faits et commités. PROCHAINE SESSION : étape 2 (touche Home).
 - 2026-12-13 : étape 1 codée, compilée et installée sur la télé (lancée à la main avec am start, pas encore écran d'accueil par défaut). Premier commit fait (sans push).
 - 2026-12-13 : conception (pas de code). Modèle « accueil Plex » + rangées paramétrables + barre du haut validés, voir roadmap.md. Les étapes ci-dessus sont à refaire une fois la conception finie.
 - 2026-12-13 : dépôt vide au départ. Création de roadmap.md et docs/PROGRESS.md. Grille 6×4 définie par l'utilisateur.
