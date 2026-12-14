@@ -70,10 +70,10 @@ fun CityPickerScreen(currentId: String?, onPick: (City?) -> Unit, onClose: () ->
     }
 
     Column(
-        Modifier.fillMaxSize().background(ScreenBackground)
+        Modifier.fillMaxSize().menuBackground()
             .padding(horizontal = Safe.horizontal, vertical = Safe.vertical + 8.dp)
     ) {
-        Text("Ville de la météo", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text("Ville de la météo", fontSize = 34.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
         Spacer(Modifier.height(4.dp))
         Text(
             "Actuelle : ${current?.name ?: "aucune"}. Choisis la province, puis la ville. Retour pour annuler.",
@@ -123,7 +123,7 @@ fun CityPickerScreen(currentId: String?, onPick: (City?) -> Unit, onClose: () ->
     }
 }
 
-/** Une ligne de liste : ambre si c'est le choix actuel, blanche quand elle a le focus. */
+/** Une ligne de liste : accent si c'est le choix actuel, verre clair quand elle a le focus. */
 @Composable
 private fun ListEntry(
     text: String,
@@ -136,12 +136,9 @@ private fun ListEntry(
         onClick = onClick,
         modifier = modifier.fillMaxWidth().height(42.dp).onFocusChanged { if (it.isFocused) onFocused() },
         shape = ClickableSurfaceDefaults.shape(RectangleShape),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = Panel, contentColor = if (selected) Accent else Color.White,
-            focusedContainerColor = Color.White, focusedContentColor = Color.Black,
-            pressedContainerColor = Accent, pressedContentColor = Color.Black,
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
+        colors = glassColors(content = if (selected) Accent else MenuText),
+        border = glassBorder(),
+        scale = glassScale(),
     ) {
         Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(

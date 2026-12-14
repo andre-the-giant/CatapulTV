@@ -26,13 +26,13 @@ import com.catapultv.data.DeviceLogin
 @Composable
 fun DeviceLoginScreen(title: String, login: DeviceLogin, hint: String, onCancel: () -> Unit) {
     BackHandler(onBack = onCancel)
-    Box(Modifier.fillMaxSize().background(ScreenBackground), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().menuBackground(), contentAlignment = Alignment.Center) {
         Column(
             Modifier.width(640.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Text(title, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(title, fontSize = 34.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
             Spacer(Modifier.height(28.dp))
             if (login.code != null) {
                 Text(

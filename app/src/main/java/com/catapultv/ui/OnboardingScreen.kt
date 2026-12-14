@@ -196,18 +196,18 @@ private fun StepFrame(
 @Composable
 private fun StepColumn(state: OnboardingState, title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.fillMaxSize().background(ScreenBackground)
+        Modifier.fillMaxSize().menuBackground()
             .padding(horizontal = Safe.horizontal + 40.dp, vertical = Safe.vertical + 24.dp)
     ) {
         StepProgress(state)
         Spacer(Modifier.height(20.dp))
-        Text(title, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text(title, fontSize = 34.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
         Spacer(Modifier.height(18.dp))
         Column(Modifier.width(720.dp), content = content)
     }
 }
 
-/** « Étape 3 sur 7 » et une barre de petits carrés (faits en ambre). */
+/** « Étape 3 sur 7 » et une barre de petits carrés (faits en couleur d'accent). */
 @Composable
 private fun StepProgress(state: OnboardingState) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -232,19 +232,16 @@ private fun StepButtons(buttons: List<Pair<String, () -> Unit>>, firstButton: Fo
     }
 }
 
-/** Bouton d'étape : rectangle, ambre quand il a le focus. */
+/** Bouton d'étape : verre, plus clair et contour blanc quand il a le focus. */
 @Composable
 private fun StepButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         onClick = onClick,
         modifier = modifier.height(52.dp),
         shape = ClickableSurfaceDefaults.shape(RectangleShape),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = Panel, contentColor = Color.White,
-            focusedContainerColor = Accent, focusedContentColor = Color.Black,
-            pressedContainerColor = Color.White, pressedContentColor = Color.Black,
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+        colors = glassColors(),
+        border = glassBorder(),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
     ) {
         Box(Modifier.fillMaxHeight().padding(horizontal = 26.dp), contentAlignment = Alignment.Center) {
             Text(label, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
@@ -419,12 +416,9 @@ private fun CityChoice(city: City, onFocused: () -> Unit, onClick: () -> Unit, m
         onClick = onClick,
         modifier = modifier.fillMaxWidth().height(58.dp).onFocusChanged { if (it.isFocused) onFocused() },
         shape = ClickableSurfaceDefaults.shape(RectangleShape),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = Panel, contentColor = Color.White,
-            focusedContainerColor = Color.White, focusedContentColor = Color.Black,
-            pressedContainerColor = Accent, pressedContentColor = Color.Black,
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
+        colors = glassColors(),
+        border = glassBorder(),
+        scale = glassScale(),
     ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.Center) {
             Text(city.name, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -167,6 +167,7 @@ fun Backdrop(item: MediaItem?, state: BackdropState, direction: Int, modifier: M
             val baked = withContext(Dispatchers.Default) {
                 Triple(bakeBackground(color.dim(0.7f), color.dim(0.3f)), fadeEdges(defaultArt(context)), color.dim(0.3f))
             }
+            MenuBackdrop.remember(baked.first, baked.second)
             state.show(baked.first, baked.second, baked.third, direction)
             return@LaunchedEffect
         }
@@ -180,6 +181,7 @@ fun Backdrop(item: MediaItem?, state: BackdropState, direction: Int, modifier: M
             val bottom = muted.dim(0.45f)
             Triple(bakeBackground(top, bottom), fadeEdges(source), bottom)
         }
+        MenuBackdrop.remember(baked.first, baked.second)
         state.show(baked.first, baked.second, baked.third, direction)
     }
 

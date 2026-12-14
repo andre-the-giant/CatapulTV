@@ -5,11 +5,11 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 
 ## Contexte fixe
 - Appli : lanceur Android TV perso « CatapulTV », dépôt `andre-the-giant/CatapulTV`, dossier `~/src/CatapulTV`.
-- Télé : Sony Bravia, Google TV, Android 14, armeabi-v7a, adb `192.168.0.48:5555` (Mac autorisé, télé allumée à fond).
+- Télé : Sony Bravia, Google TV, Android 14, armeabi-v7a, adb `192.168.0.44:5555` depuis le 2026-12-14 (avant : .48 ; adresse donnée par l’Orbi, peut changer : chercher le port 5555 sur 192.168.0.x ; .15 = NAS Synology, pas la télé). Mac autorisé, télé allumée à fond.
 - Mac : Android Studio (Java JBR dans `/Applications/Android Studio.app/Contents/jbr/Contents/Home`), SDK `~/Library/Android/sdk` (platform 37, build-tools 36/37), adb via Homebrew. Pas de Gradle global : utiliser le wrapper.
 - Stack : Kotlin, Compose for TV (tv-material 1.1.0), Compose BOM 2026.08.00, AGP 9.2.1 (Kotlin intégré), plugin Compose 2.4.10, Gradle 9.4.1 (wrapper), compileSdk/targetSdk 37, minSdk 34. Météo : Environnement Canada, API GeoMet `api.weather.gc.ca` (sans clé), page ville Kingston `on-69`.
 - Build (version optimisée, celle qu'on installe) : `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"; ./gradlew assembleRelease` (R8, signée avec la clé debug : réinstallation sans perte de données).
-- Installer : `adb -s 192.168.0.48:5555 install -r app/build/outputs/apk/release/app-release.apk`, puis **`adb -s 192.168.0.48:5555 shell cmd package compile -m speed -f com.catapultv`** (sinon l'appli tourne interprétée après chaque installation), puis `adb -s 192.168.0.48:5555 shell am start -n com.catapultv/.MainActivity`.
+- Installer : `adb -s 192.168.0.44:5555 install -r app/build/outputs/apk/release/app-release.apk`, puis **`adb -s 192.168.0.44:5555 shell cmd package compile -m speed -f com.catapultv`** (sinon l'appli tourne interprétée après chaque installation), puis `adb -s 192.168.0.44:5555 shell am start -n com.catapultv/.MainActivity`.
 - **Ne pas installer la version debug pour l'usage** : debuggable = ART sans optimisations, ~600 ms par image. Elle ne sert qu'à lire l'écran par adb (voir ligne suivante).
 - Code : `app/src/main/java/com/catapultv/` → `MainActivity`, `data/` (Models : MediaItem, RowSource, HomeRow ; RowState : pagination ; RowSpec : définition d'une rangée Plex ou YouTube + RowsStore ; HomeRows : connexion Plex + liste des rangées + états des écrans de réglage ; Apps : applis installées, choix, bannières ; Cities : villes météo + CityStore ; `youtube/` : YouTubeAccount, YouTubeApi, YouTubeSource ; `plex/` : PlexApi, PlexStore, PlexSource), `data/Weather.kt` (Environnement Canada), `data/Network.kt` (état du réseau), `HomeButtonService`, `ui/` (HomeScreen, Hero, Backdrop, MediaRow, RowsEditor (+ cadre et liste ordonnée communs), AppsEditor, SettingsScreen, CityPickerScreen, YouTubeLoginScreen, TopBar, Icons, Theme).
 - Pagination : une rangée = un `RowSource.loadPage(offset, limit)`. `RowState` charge 10 éléments, puis 10 de plus quand l'élément sélectionné est à 5 de la fin. Plex/YouTube n'auront qu'à implémenter `RowSource`.
@@ -38,7 +38,7 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 | 8 | Écran de veille photos | ❌ abandonné (2026-12-14) |
 | 9 | Météo : sans ville pas de météo, alertes Environnement Canada, page Météo 5 jours | ✅ codé (pas encore vu sur la télé) |
 | 10 | Accueil guidé au premier lancement (7 écrans), Plex devenu facultatif | ✅ codé (pas encore vu sur la télé) |
-| 11 | Menus « Ciné ambiant » (direction 1 choisie le 2026-12-14, voir plus bas) | à faire |
+| 11 | Menus « Ciné ambiant » (direction 1 choisie le 2026-12-14, voir plus bas) | ✅ codé, pas installé (télé injoignable) ; reste : icônes météo dessinées |
 
 ## Touche Home (étape 2, faite)
 - `HomeButtonService` (AccessibilityService) : quand `com.google.android.apps.tv.launcherx` passe au premier plan, relance `MainActivity`. L'accueil Google TV s'affiche un court instant avant.
@@ -99,7 +99,9 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 - « À regarder plus tard » (Watch Later) : **inaccessible** par l'API YouTube officielle (vérifié dans l'historique de l'API : listes vides depuis le 15/09/2016, confirmé le 28/01/2021). Les applis qui l'affichent (SmartTube) passent par l'API interne non officielle. **Décision de l'utilisateur : une playlist normale** à la place, rien à coder.
 - **Image par défaut = la mire** (photo de la mire PM5544 envoyée par l'utilisateur) : `drawable-nodpi/mire.webp`, recadrée en 16:9 et **assombrie dans le fichier** (voile noir 55 %). `Backdrop` l'utilise comme image (en haut à droite, bords fondus) quand rien n'est sélectionné (démarrage) ou que l'élément n'a pas d'image (applis, messages, image introuvable) ; le dégradé garde la couleur de l'élément (bannière de l'appli).
 
-## Étape 11, menus « Ciné ambiant » (choisie, à faire)
+## Étape 11, menus « Ciné ambiant » (codée, pas encore vue sur la télé)
+- Fait : `ui/Menu.kt` (jetons `Glass`/`GlassFocused`/`Hairline`/`FocusLine`/`MenuText…`, `glassColors()`/`glassBorder()`/`glassScale()`, `MenuBackdrop` + `Modifier.menuBackground()` : dernière image de l'accueil réduite à 192×108, flou boîte 3 passes, voile sombre ; calculé une fois à l'ouverture d'un menu). `Accent` = bleu glacier `#A9C8FF` (fini l'ambre). Réglages en deux colonnes avec icônes dessinées (`MenuIcon` dans Icons.kt). Tous les menus passés au verre : éditeurs, ville, connexions, page Météo, accueil guidé.
+- Reste : remplacer les emoji de la météo par des icônes dessinées.
 Issue de UI UX Pro Max (style « Modern Dark Cinema », adapté : angles droits, pas de flou animé sur la puce Mali). L'utilisateur trouve les menus actuels (noir uni, gris, jaune ambre, focus blanc) « cheap ».
 - Fond des menus : l'image de l'accueil floutée **une fois** et assombrie (bitmap préparé, gratuit à l'affichage), au lieu du noir uni.
 - Panneaux translucides (blanc 5-8 %) avec filet blanc fin (8 %) ; deux colonnes façon tvOS : liste à gauche, à droite grande icône dessinée + valeur actuelle + explication.

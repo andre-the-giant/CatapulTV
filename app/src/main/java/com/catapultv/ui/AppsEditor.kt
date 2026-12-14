@@ -111,7 +111,8 @@ private fun AppChoice(app: AppInfo, checked: Boolean, onClick: () -> Unit, modif
                 containerColor = Panel, focusedContainerColor = Panel, pressedContainerColor = Panel,
             ),
             border = ClickableSurfaceDefaults.border(
-                focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = RectangleShape),
+                border = Border(BorderStroke(1.dp, Hairline), shape = RectangleShape),
+                focusedBorder = Border(BorderStroke(2.dp, FocusLine), shape = RectangleShape),
             ),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f),
         ) {
@@ -124,7 +125,7 @@ private fun AppChoice(app: AppInfo, checked: Boolean, onClick: () -> Unit, modif
                         Modifier.align(Alignment.TopEnd).size(24.dp).background(Accent),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("✓", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                        Text("✓", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0B1220))
                     }
                 }
             }

@@ -61,9 +61,8 @@ import kotlinx.coroutines.launch
 
 private val NameColumn = 210.dp
 private val ChoiceColumn = 104.dp
-internal val Divider = Color(0x1FFFFFFF)
-internal val Panel = Color(0xFF16161D)
-internal val ScreenBackground = Color(0xFF0C0C10)
+internal val Divider = Hairline
+internal val Panel = Glass
 
 /**
  * « Rangées de l'accueil » : à gauche une grille bibliothèques Plex × contenus (cases à cocher), puis les rangées
@@ -96,7 +95,7 @@ fun RowsEditorScreen(state: RowsEditorState) {
                 state.plexNote?.let { note ->
                     item(key = "plex-note") {
                         Row(Modifier.padding(top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.Bottom) {
-                            Text("Plex", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Accent)
+                            Text("Plex", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MenuText)
                             Text("   $note", fontSize = 13.sp, color = TextSecondary)
                         }
                     }
@@ -104,7 +103,7 @@ fun RowsEditorScreen(state: RowsEditorState) {
                 state.plexCatalog.forEach { libs ->
                     item(key = "server-${libs.server.id}") {
                         Row(Modifier.padding(top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.Bottom) {
-                            Text(libs.server.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Accent)
+                            Text(libs.server.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MenuText)
                             Text(
                                 if (libs.server.owned) "   mon serveur" else "   partagé",
                                 fontSize = 13.sp, color = TextSecondary,
@@ -147,7 +146,7 @@ fun RowsEditorScreen(state: RowsEditorState) {
                 // --- YouTube : une case par rangée possible (abonnements, tendances, aimées, playlists) ---
                 item(key = "youtube") {
                     Row(Modifier.padding(top = 22.dp, bottom = 4.dp), verticalAlignment = Alignment.Bottom) {
-                        Text("YouTube", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Accent)
+                        Text("YouTube", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MenuText)
                         Text(
                             state.youtube.note?.let { "   $it" } ?: "", fontSize = 13.sp, color = TextSecondary,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -213,10 +212,10 @@ internal fun EditorFrame(
     right: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
-        Modifier.fillMaxSize().background(ScreenBackground)
+        Modifier.fillMaxSize().menuBackground()
             .padding(horizontal = Safe.horizontal, vertical = Safe.vertical + 8.dp)
     ) {
-        Text(title, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text(title, fontSize = 34.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
         Spacer(Modifier.height(4.dp))
         Text(hint, fontSize = 14.sp, color = TextSecondary)
         Spacer(Modifier.height(20.dp))
@@ -231,7 +230,7 @@ internal fun EditorFrame(
 }
 
 /**
- * Liste ordonnée d'une sélection : OK sur un élément le prend (ambre), ▲ ▼ le déplacent, OK ou Retour le posent.
+ * Liste ordonnée d'une sélection : OK sur un élément le prend (contour d'accent), ▲ ▼ le déplacent, OK ou Retour le posent.
  * Bouton « Terminer » en bas.
  */
 @Composable
@@ -304,46 +303,45 @@ internal fun CheckCell(checked: Boolean, onClick: () -> Unit, modifier: Modifier
         modifier = modifier.size(40.dp),
         shape = ClickableSurfaceDefaults.shape(RectangleShape),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.Transparent, focusedContainerColor = Color(0x33FFFFFF),
-            pressedContainerColor = Color(0x33FFFFFF),
+            containerColor = Color.Transparent, focusedContainerColor = GlassFocused, pressedContainerColor = GlassPressed,
         ),
         border = ClickableSurfaceDefaults.border(
-            focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = RectangleShape),
+            focusedBorder = Border(BorderStroke(1.5.dp, FocusLine), shape = RectangleShape),
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.1f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f),
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Box(
                 Modifier.size(20.dp)
                     .background(if (checked) Accent else Color.Transparent)
-                    .border(2.dp, if (checked) Accent else Color(0x80FFFFFF)),
+                    .border(1.5.dp, if (checked) Accent else MenuTextFaint),
                 contentAlignment = Alignment.Center,
             ) {
-                if (checked) Text("✓", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                if (checked) Text("✓", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0B1220))
             }
         }
     }
 }
 
-/** Un élément de la liste ordonnée : numéro, titre, puis sous-titre. Ambre pendant le déplacement. */
+/** Un élément de la liste ordonnée : numéro, titre, puis sous-titre. Contour d'accent pendant le déplacement. */
 @Composable
 private fun OrderRow(position: Int, title: String, subtitle: String, moving: Boolean, onClick: () -> Unit, modifier: Modifier) {
     Surface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth().height(54.dp),
         shape = ClickableSurfaceDefaults.shape(RectangleShape),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (moving) Accent else Panel,
-            contentColor = if (moving) Color.Black else Color.White,
-            focusedContainerColor = if (moving) Accent else Color.White,
-            focusedContentColor = Color.Black,
-            pressedContainerColor = Accent,
-            pressedContentColor = Color.Black,
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
+        colors = glassColors(),
+        border = if (moving) ClickableSurfaceDefaults.border(
+            border = Border(BorderStroke(1.5.dp, Accent), shape = RectangleShape),
+            focusedBorder = Border(BorderStroke(2.dp, Accent), shape = RectangleShape),
+        ) else glassBorder(),
+        scale = glassScale(),
     ) {
         Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("$position", fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(30.dp))
+            Text(
+                "$position", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = MenuTextFaint,
+                modifier = Modifier.width(30.dp),
+            )
             Column(Modifier.weight(1f)) {
                 Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
@@ -352,7 +350,7 @@ private fun OrderRow(position: Int, title: String, subtitle: String, moving: Boo
                     modifier = if (moving) Modifier else Modifier.alpha(0.7f),
                 )
             }
-            if (moving) Text("▲▼", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            if (moving) Text("▲▼", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Accent)
         }
     }
 }
@@ -364,13 +362,9 @@ private fun DoneButton(enabled: Boolean, onClick: () -> Unit) {
         enabled = enabled,
         modifier = Modifier.fillMaxWidth().height(48.dp),
         shape = ClickableSurfaceDefaults.shape(RectangleShape),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = Accent, contentColor = Color.Black,
-            focusedContainerColor = Color.White, focusedContentColor = Color.Black,
-            pressedContainerColor = Color.White, pressedContentColor = Color.Black,
-            disabledContainerColor = Panel, disabledContentColor = TextSecondary,
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
+        colors = glassColors(),
+        border = glassBorder(),
+        scale = glassScale(),
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text("Terminer", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)

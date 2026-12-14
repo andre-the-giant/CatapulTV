@@ -65,13 +65,13 @@ fun WeatherScreen(cityId: String, onClose: () -> Unit) {
     val firstFocus = remember { FocusRequester() }
 
     Column(
-        Modifier.fillMaxSize().background(ScreenBackground)
+        Modifier.fillMaxSize().menuBackground()
             .padding(horizontal = Safe.horizontal, vertical = Safe.vertical + 8.dp)
     ) {
         val weather = (load as? WeatherLoad.Ready)?.weather
         Text(
             "Météo${weather?.city?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""}",
-            fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White,
+            fontSize = 34.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
         )
         Spacer(Modifier.height(4.dp))
         Text(

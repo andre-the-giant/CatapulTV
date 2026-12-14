@@ -5,8 +5,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.darkColorScheme
 
-/** Couleur d'accent de la sélection. L'interface reste neutre : ce sont les images qui colorent. */
-val Accent = Color(0xFFE5A00D)
+/**
+ * Seul accent des menus (« Ciné ambiant ») : un bleu glacier discret, pour la valeur actuelle et les coches.
+ * L'interface reste neutre (blanc à plusieurs opacités) : ce sont les images qui colorent.
+ */
+val Accent = Color(0xFFA9C8FF)
 val TextSecondary = Color(0xFFB8B8C0)
 
 /** Marges de sécurité TV (~5 % : certaines télés rognent les bords). */

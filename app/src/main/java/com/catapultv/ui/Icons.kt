@@ -65,3 +65,67 @@ fun SettingsIcon(color: Color, size: Dp = 22.dp) {
         drawCircle(color, radius = s * 0.27f, center = c, style = Stroke(width = s * 0.16f))
     }
 }
+
+// --- Icônes des réglages (trait fin, angles droits) ---
+
+/** Les icônes des entrées des réglages. */
+enum class MenuIcon { APPS, ROWS, PLEX, YOUTUBE, CITY, GUIDE, TV }
+
+@Composable
+fun MenuIconView(icon: MenuIcon, color: Color, size: Dp = 22.dp) {
+    Canvas(Modifier.size(size)) {
+        val s = this.size.minDimension
+        val w = s * 0.07f
+        val stroke = Stroke(width = w)
+        fun box(x: Float, y: Float, bw: Float, bh: Float) =
+            drawRect(color, topLeft = Offset(s * x, s * y), size = Size(s * bw, s * bh), style = stroke)
+        when (icon) {
+            // Quatre tuiles.
+            MenuIcon.APPS -> {
+                box(0.12f, 0.12f, 0.32f, 0.32f); box(0.56f, 0.12f, 0.32f, 0.32f)
+                box(0.12f, 0.56f, 0.32f, 0.32f); box(0.56f, 0.56f, 0.32f, 0.32f)
+            }
+            // Trois rangées de cartes.
+            MenuIcon.ROWS -> for (y in listOf(0.14f, 0.42f, 0.70f)) {
+                box(0.10f, y, 0.22f, 0.16f); box(0.39f, y, 0.22f, 0.16f)
+                drawRect(color, topLeft = Offset(s * 0.68f, s * y), size = Size(s * 0.22f, s * 0.16f))
+            }
+            // Chevron (lecture).
+            MenuIcon.PLEX -> {
+                drawLine(color, Offset(s * 0.32f, s * 0.15f), Offset(s * 0.68f, s * 0.5f), w * 1.6f, StrokeCap.Square)
+                drawLine(color, Offset(s * 0.68f, s * 0.5f), Offset(s * 0.32f, s * 0.85f), w * 1.6f, StrokeCap.Square)
+            }
+            // Écran avec triangle de lecture.
+            MenuIcon.YOUTUBE -> {
+                box(0.08f, 0.2f, 0.84f, 0.6f)
+                val p = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(s * 0.42f, s * 0.36f); lineTo(s * 0.62f, s * 0.5f); lineTo(s * 0.42f, s * 0.64f); close()
+                }
+                drawPath(p, color)
+            }
+            // Repère de lieu : losange pointé vers le bas, point au centre.
+            MenuIcon.CITY -> {
+                val p = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(s * 0.5f, s * 0.08f); lineTo(s * 0.8f, s * 0.38f); lineTo(s * 0.5f, s * 0.92f)
+                    lineTo(s * 0.2f, s * 0.38f); close()
+                }
+                drawPath(p, color, style = stroke)
+                drawRect(color, topLeft = Offset(s * 0.44f, s * 0.32f), size = Size(s * 0.12f, s * 0.12f))
+            }
+            // Drapeau d'arrivée (parcours guidé).
+            MenuIcon.GUIDE -> {
+                drawLine(color, Offset(s * 0.22f, s * 0.1f), Offset(s * 0.22f, s * 0.92f), w, StrokeCap.Square)
+                box(0.22f, 0.12f, 0.6f, 0.4f)
+                drawRect(color, topLeft = Offset(s * 0.22f, s * 0.12f), size = Size(s * 0.2f, s * 0.2f))
+                drawRect(color, topLeft = Offset(s * 0.42f, s * 0.32f), size = Size(s * 0.2f, s * 0.2f))
+                drawRect(color, topLeft = Offset(s * 0.62f, s * 0.12f), size = Size(s * 0.2f, s * 0.2f))
+            }
+            // Téléviseur sur pied.
+            MenuIcon.TV -> {
+                box(0.08f, 0.14f, 0.84f, 0.54f)
+                drawLine(color, Offset(s * 0.5f, s * 0.68f), Offset(s * 0.5f, s * 0.82f), w, StrokeCap.Square)
+                drawLine(color, Offset(s * 0.3f, s * 0.84f), Offset(s * 0.7f, s * 0.84f), w, StrokeCap.Square)
+            }
+        }
+    }
+}
