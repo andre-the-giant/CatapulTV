@@ -47,6 +47,8 @@ fun SettingsScreen(
     plexConnected: Boolean,
     youtube: YouTubeAccount,
     cityId: String,
+    focusedEntry: Int,               // entrée sélectionnée à l'ouverture : celle d'où l'on revient
+    onEntryFocused: (Int) -> Unit,
     onApps: () -> Unit,
     onRows: () -> Unit,
     onYouTubeLogin: () -> Unit,
@@ -55,10 +57,12 @@ fun SettingsScreen(
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
-    val firstFocus = remember { FocusRequester() }
+    val entryFocus = remember { List(5) { FocusRequester() } }
     val cityName = remember(cityId) { loadCities(context).firstOrNull { it.id == cityId }?.name ?: cityId }
     var confirmLogout by remember { mutableStateOf(false) }
-    RequestInitialFocus(firstFocus)
+    RequestInitialFocus(entryFocus[focusedEntry.coerceIn(0, 4)])
+    // Chaque entrée : sa cible de focus, et on retient qu'elle est sélectionnée.
+    fun entry(i: Int) = Modifier.focusRequester(entryFocus[i]).onFocusChanged { if (it.isFocused) onEntryFocused(i) }
     BackHandler(onBack = onClose)
 
     Column(
@@ -79,9 +83,10 @@ fun SettingsScreen(
                 title = "Applis de l'accueil",
                 description = "Choisir les applis de la première rangée et leur ordre.",
                 onClick = onApps,
-                modifier = Modifier.focusRequester(firstFocus),
+                modifier = entry(0),
             )
             SettingsEntry(
+                modifier = entry(1),
                 title = "Rangées de l'accueil",
                 description = if (plexConnected) "Ajouter, retirer, réordonner les rangées Plex et YouTube."
                 else "Disponible une fois connecté à Plex.",
@@ -89,6 +94,7 @@ fun SettingsScreen(
                 onClick = onRows,
             )
             SettingsEntry(
+                modifier = entry(2),
                 title = "Compte YouTube",
                 description = when {
                     !youtube.configured -> "Identifiants Google manquants dans la compilation (voir docs/PROGRESS.md, étape 7)."
@@ -107,11 +113,13 @@ fun SettingsScreen(
                 onFocusLost = { confirmLogout = false },
             )
             SettingsEntry(
+                modifier = entry(3),
                 title = "Ville de la météo",
                 description = "$cityName (Environnement Canada).",
                 onClick = onCity,
             )
             SettingsEntry(
+                modifier = entry(4),
                 title = "Réglages de la télé",
                 description = "Réseau, image, son, applis… (réglages Android).",
                 onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) } },

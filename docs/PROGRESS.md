@@ -98,7 +98,7 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 - Notre `HomeButtonService` est **désactivé par chaque réinstallation** (confirmé) ; actuellement seul flar2.homebutton est actif et gère Home.
 
 ## Journal (une ligne par session, la plus récente en haut)
-- 2026-12-14 (nuit, seul) : étapes 5, 6, 7 codées et compilées (debug + release), rien d'installé sur la télé. Étape 8 abandonnée. PROCHAINE SESSION : ajouter les identifiants Google dans local.properties, compiler, installer, tout vérifier sur la télé (liste « À vérifier » ci-dessous).
+- 2026-12-14 (nuit, seul) : étapes 5, 6, 7 codées ; identifiants Google ajoutés ; version optimisée installée sur la télé ; réglages vérifiés par adb (2 défauts corrigés). Étape 8 abandonnée. PROCHAINE SESSION : connecter YouTube (code sur google.com/device), vérifier à l'œil (liste « Reste à vérifier »), pousser sur GitHub (PRIVACY.md).
 - 2026-12-14 : étape 4 partie 4 faite : OK ouvre la fiche Plex (films, séries, épisodes, serveur partagé testés), coche « vu » et barre de progression façon Plex, notes dans la vitrine, voile léger derrière la description. PROCHAINE SESSION : étape 5 (rangée « Applis »).
 - 2026-12-13 : performances (600 → ~30 ms par image : version release, accessibilité coupée, fond préparé d'avance), nouvelle mise en page (grand titre à gauche, description en bas à droite), transitions directionnelles, images plus nettes. Validé sur la télé. PROCHAINE SESSION : étape 4 partie 4 (coche « déjà vu », OK ouvre la fiche Plex).
 - 2026-12-13 : étape 4 parties 1-3 faites et validées sur la télé (connexion Plex, écran « Mes rangées », fond aux couleurs de l'image, logo du titre, Retour). PROCHAINE SESSION : étape 4 partie 4 (coche « déjà vu », OK ouvre la fiche Plex).
@@ -109,11 +109,18 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 - 2026-12-13 : conception (pas de code). Modèle « accueil Plex » + rangées paramétrables + barre du haut validés, voir roadmap.md. Les étapes ci-dessus sont à refaire une fois la conception finie.
 - 2026-12-13 : dépôt vide au départ. Création de roadmap.md et docs/PROGRESS.md. Grille 6×4 définie par l'utilisateur.
 
-## À vérifier sur la télé (travail de nuit, rien n'a été vu)
-- Rangée « Applis » : taille des tuiles (100 dp de haut), bannières, couleur du fond, OK lance l'appli, Retour revient à la 1re tuile.
-- ⚙ ouvre les Réglages ; Retour revient à l'accueil ; chaque entrée ; Retour dans « Applis de l'accueil » et « Rangées de l'accueil » enregistre.
-- Ville de la météo : la barre du haut change de ville tout de suite.
-- YouTube : connexion par code, les 4 sortes de rangées, OK ouvre bien la vidéo dans YouTube (sinon essayer `vnd.youtube:ID`), fluidité avec les cartes 16:9.
+## Vérifié sur la télé par adb (2026-12-14, nuit, version debug + uiautomator)
+- Démarrage sans plantage ; anciennes rangées Plex reprises ; rangée « Applis » en tête (Netflix, Prime Video, YouTube, Plex, Spotify proposées par défaut), vitrine « Netflix · Application ».
+- ⚙ ouvre les Réglages ; Retour ramène à l'accueil ; en revenant d'une sous-page, la sélection revient sur l'entrée d'où l'on vient (corrigé).
+- Ville de la météo : le changement s'applique tout de suite à la barre du haut (testé avec Kirkland Lake, remis sur Kingston).
+- Applis de l'accueil : 23 applis installées, Retour enregistre. Rangées de l'accueil : grille Plex + 6 rangées reprises, Retour enregistre.
+- **Identifiants Google valides** : Compte YouTube affiche bien un code google.com/device. Retour annule et ramène aux Réglages (corrigé).
+- Fluidité (version optimisée) : rangée Applis 27 ms, 0,9 % en retard ; rangée Plex 29 ms, 9,5 % (comme avant).
+
+## Reste à vérifier à l'œil
+- Aspect de la rangée « Applis » (taille des tuiles, bannières, fond), OK lance l'appli.
+- YouTube : connexion par code (avec le téléphone), les 4 sortes de rangées, OK ouvre bien la vidéo dans YouTube (sinon essayer `vnd.youtube:ID`), fluidité avec les cartes 16:9.
+- Identifiants Google en place dans `local.properties` (client « TV et appareils à saisie limitée », appli publiée en production). Page d'accueil et politique de confidentialité déclarées : le dépôt GitHub et `PRIVACY.md` (à pousser pour que le lien marche).
 
 ## Questions ouvertes
 - Netflix / Prime : vérifier si Google TV expose leurs suggestions.

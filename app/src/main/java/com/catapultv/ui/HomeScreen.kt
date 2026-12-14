@@ -85,16 +85,23 @@ fun HomeScreen() {
     // Réglages ouverts (OK sur ⚙), et la sous-page « Ville de la météo ».
     var settings by remember { mutableStateOf(SettingsPage.NONE) }
     var youtubeLoginJob by remember { mutableStateOf<Job?>(null) }
+    var settingsEntry by remember { mutableIntStateOf(0) } // dernière entrée sélectionnée dans les réglages
     // Écrans de réglage à la place de l'accueil (choix des rangées à la première connexion Plex, etc.).
     homeRows.editor?.let { RowsEditorScreen(it); return }
     homeRows.appsEditor?.let { AppsEditorScreen(it); return }
-    homeRows.youtubeLogin?.let { YouTubeLoginScreen(it, onCancel = { youtubeLoginJob?.cancel() }); return }
+    // Retour pendant la connexion YouTube : on revient aux réglages.
+    homeRows.youtubeLogin?.let {
+        YouTubeLoginScreen(it, onCancel = { youtubeLoginJob?.cancel(); settings = SettingsPage.MAIN })
+        return
+    }
     when (settings) {
         SettingsPage.MAIN -> {
             SettingsScreen(
                 plexConnected = homeRows.plexConnected,
                 youtube = homeRows.youtube,
                 cityId = cityStore.cityId,
+                focusedEntry = settingsEntry,
+                onEntryFocused = { settingsEntry = it },
                 // Une fois le choix fait, l'accueil est refait : on y revient directement.
                 onApps = { settings = SettingsPage.NONE; scope.launch { homeRows.editApps() } },
                 onRows = { settings = SettingsPage.NONE; scope.launch { homeRows.editRows() } },
@@ -164,7 +171,7 @@ fun HomeScreen() {
         Column(Modifier.fillMaxSize().padding(top = Safe.vertical / 2)) {
             TopBar(Modifier.padding(horizontal = Safe.horizontal).alpha(topBarAlpha), buttonsFocusable = focusedRow == 0,
                 cityId = cityStore.cityId,
-                onSettings = { settings = SettingsPage.MAIN },
+                onSettings = { settingsEntry = 0; settings = SettingsPage.MAIN },
             )
             Hero(
                 item = focusedItem,
