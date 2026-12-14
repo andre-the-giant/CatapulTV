@@ -60,15 +60,21 @@ OK sur [réglages] ouvre les Réglages de CatapulTV (applis, rangées, réglages
 - Touche **Home** ramène CatapulTV (service d'accessibilité, comme LTvLauncher).
 - JAMAIS désactiver le paquet d'accueil Google TV : ça a planté la télé.
 
-## Plusieurs télés : copier les réglages (idée du 2026-12-14, à décider)
+## Plusieurs télés : réglages partagés par Google Drive (décidé le 2026-12-14)
 Quelqu'un qui installe CatapulTV sur plusieurs télés doit pouvoir retrouver ses réglages sans tout refaire.
 - **Ce qui passe d'une télé à l'autre** : rangées de l'accueil (ordre, sources), applis choisies, ville de la météo. Une appli choisie mais absente sur l'autre télé est gardée en réserve, sans tuile vide.
 - **Ce qui ne passe pas** : les connexions Plex et YouTube (les jetons restent sur la télé, voir « Comptes »). On reconnecte chaque compte par code sur chaque télé.
 - **Copie ou synchro, au choix, réglage par réglage** (décidé le 2026-12-14 : on veut pouvoir garder de petites différences d'une télé à l'autre). Dans Réglages > Mes autres télés, pour chaque groupe (rangées, applis, ville) : « Partagé avec mes autres télés » ou « Propre à cette télé ». Exemple : mêmes rangées partout, mais applis différentes dans la chambre.
   - Un groupe partagé suit les changements faits sur n'importe quelle télé ; un groupe propre ne bouge jamais tout seul.
   - Repasser un groupe en « Partagé » demande quelle version garder : celle de cette télé ou celle des autres.
-- **Par le réseau de la maison, sans compte ni serveur.** Accueil guidé : « Copier les réglages d'une autre télé ». Les télés se trouvent sur le Wi-Fi ; à chaque changement d'un groupe partagé, la télé prévient les autres ; une télé éteinte se met à jour en se rallumant (la version la plus récente gagne). Rien ne sort de la maison (politique de confidentialité inchangée). Limite : les télés doivent être sur le même réseau (pas de synchro avec un chalet).
-- **Plus tard, si on veut synchroniser entre deux maisons** : un fichier de réglages caché dans le Google Drive de l'utilisateur (une autorisation de plus à la connexion, et Google devient obligatoire) ; ou un serveur YWS, à envisager seulement si on en monte un de toute façon pour gérer les achats.
+- **Par un fichier dans le Google Drive de l'utilisateur** (choisi le 2026-12-14). Dossier caché réservé à l'appli (portée `drive.appdata`) : seule CatapulTV le lit, il n'apparaît pas dans les fichiers de l'utilisateur, il ne compte quasiment pas dans son espace, et il se supprime dans Drive > Paramètres > Gérer les applications. Pas de serveur YWS, et ça marche entre deux maisons.
+  - Même connexion Google que YouTube, avec une autorisation de plus. `drive.appdata` est autorisée pour la connexion par code sur télé et classée « non sensible » par Google : rien de plus à faire vérifier que pour YouTube. Qui est déjà connecté devra réaccepter une fois.
+  - La synchro demande un compte Google ; sans compte, chaque télé garde ses réglages pour elle. Chaque compte a son propre fichier (deux personnes, deux jeux de réglages).
+  - Le fichier contient les groupes partagés, chacun avec sa date de modification ; la version la plus récente gagne. La télé écrit le fichier à chaque changement et le relit au démarrage, au retour sur l'accueil et toutes les quelques minutes (Drive ne prévient pas la télé tout seul).
+  - Accueil guidé : si le compte Google a déjà des réglages, proposer « Reprendre les réglages de mes autres télés » (et sauter les étapes déjà réglées, comme la ville).
+  - Jamais de jetons Plex ou Google dans le fichier.
+  - Mettre à jour `PRIVACY.md` : les réglages partagés sont stockés dans le Drive de l'utilisateur, nulle part ailleurs.
+- Écarté : copie par le Wi-Fi de la maison (plus compliqué, et pas de synchro entre deux maisons).
 
 ## Éditeur : passer sous Your Web Squad ? (à décider, noté le 2026-12-14)
 Aujourd'hui tout est au nom du compte Google perso du développeur (projet Google Cloud, écran de consentement YouTube). Idée : publier CatapulTV sous Your Web Squad et l'ajouter au portfolio des applis que YWS sait développer.
