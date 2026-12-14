@@ -1,5 +1,7 @@
 package com.catapultv.ui
 
+import android.graphics.BitmapFactory
+import com.catapultv.R
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
@@ -152,25 +154,31 @@ fun Backdrop(item: MediaItem?, state: BackdropState, direction: Int, modifier: M
     val context = LocalContext.current
 
     LaunchedEffect(item?.id) {
-        if (item == null) return@LaunchedEffect
         launch { state.leave(direction) } // l'ancienne image part tout de suite
-        delay(150) // défilement rapide : on ne prépare que l'élément où l'on s'arrête
-        val source = item.backdropUrl?.let {
+        if (item != null) delay(150) // défilement rapide : on ne prépare que l'élément où l'on s'arrête
+        val source = item?.backdropUrl?.let {
             // Image en mémoire logicielle (allowHardware false) pour pouvoir en lire les pixels.
             val request = ImageRequest.Builder(context).data(it).allowHardware(false).build()
             (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
         }
-        val baked = withContext(Dispatchers.Default) {
-            val (top, bottom) = if (source != null) {
-                val palette = Palette.from(source).maximumColorCount(16).generate()
-                val dominant = palette.getDominantColor(0xFF15151C.toInt())
-                val vivid = Color(palette.getDarkVibrantColor(palette.getVibrantColor(dominant)))
-                val muted = Color(palette.getDarkMutedColor(palette.getMutedColor(dominant)))
-                vivid.dim(0.8f) to muted.dim(0.45f) // assombries pour que le texte blanc reste lisible
-            } else {
-                item.color.dim(0.7f) to item.color.dim(0.3f)
+        // Rien de sélectionné (démarrage) ou pas d'image (applis, messages, image introuvable) : la mire.
+        if (source == null) {
+            val color = item?.color ?: DefaultTint
+            val baked = withContext(Dispatchers.Default) {
+                Triple(bakeBackground(color.dim(0.7f), color.dim(0.3f)), fadeEdges(defaultArt(context)), color.dim(0.3f))
             }
-            Triple(bakeBackground(top, bottom), source?.let { fadeEdges(it) }, bottom)
+            state.show(baked.first, baked.second, baked.third, direction)
+            return@LaunchedEffect
+        }
+        val baked = withContext(Dispatchers.Default) {
+            val palette = Palette.from(source).maximumColorCount(16).generate()
+            val dominant = palette.getDominantColor(0xFF15151C.toInt())
+            val vivid = Color(palette.getDarkVibrantColor(palette.getVibrantColor(dominant)))
+            val muted = Color(palette.getDarkMutedColor(palette.getMutedColor(dominant)))
+            // Assombries pour que le texte blanc reste lisible.
+            val top = vivid.dim(0.8f)
+            val bottom = muted.dim(0.45f)
+            Triple(bakeBackground(top, bottom), fadeEdges(source), bottom)
         }
         state.show(baked.first, baked.second, baked.third, direction)
     }
@@ -193,6 +201,22 @@ fun Backdrop(item: MediaItem?, state: BackdropState, direction: Int, modifier: M
                 }
             }
     )
+}
+
+/** Teinte du fond quand rien n'est sélectionné (démarrage). */
+private val DefaultTint = Color(0xFF2A2A33)
+
+/**
+ * Image par défaut : la mire (PM5544), recadrée en 16:9 et déjà assombrie dans le fichier
+ * (`drawable-nodpi/mire.webp`). Décodée une seule fois, en mémoire logicielle (fondu des bords).
+ */
+@Volatile private var mireBitmap: Bitmap? = null
+private val mireLock = Any()
+
+private fun defaultArt(context: android.content.Context): Bitmap = mireBitmap ?: synchronized(mireLock) {
+    mireBitmap ?: BitmapFactory.decodeResource(
+        context.resources, R.drawable.mire, BitmapFactory.Options().apply { inMutable = false },
+    ).also { mireBitmap = it }
 }
 
 private val edgePaint = Paint(Paint.FILTER_BITMAP_FLAG)

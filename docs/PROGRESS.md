@@ -38,6 +38,7 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 | 8 | Écran de veille photos | ❌ abandonné (2026-12-14) |
 | 9 | Météo : sans ville pas de météo, alertes Environnement Canada, page Météo 5 jours | ✅ codé (pas encore vu sur la télé) |
 | 10 | Accueil guidé au premier lancement (7 écrans), Plex devenu facultatif | ✅ codé (pas encore vu sur la télé) |
+| 11 | Menus « Ciné ambiant » (direction 1 choisie le 2026-12-14, voir plus bas) | à faire |
 
 ## Touche Home (étape 2, faite)
 - `HomeButtonService` (AccessibilityService) : quand `com.google.android.apps.tv.launcherx` passe au premier plan, relance `MainActivity`. L'accueil Google TV s'affiche un court instant avant.
@@ -95,7 +96,15 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 ## Correctifs après essai sur la télé (2026-12-14, après-midi)
 - **Plantage « dernière rangée »** (vu par l'utilisateur : impossible de remonter, rangée sélectionnée sous le bas de l'écran). Cause : une rangée YouTube encore en chargement n'a que son logo ; « haut » visait sa première affiche (inexistante) et rien ne se passait ; puis, en arrivant, les vidéos agrandissaient la rangée et poussaient la sélection hors de l'écran. Corrigé : **cartes squelette** à la taille exacte des vraies pendant le chargement (et 2 au bout pendant la page suivante), `RowState.isLoading`/`loading` ; « haut » se rabat sur le logo (`logoFocusRequester`) ; la rangée sélectionnée est retenue elle-même (`focusedRowState`), pas sa place ; filet de sécurité qui recale la rangée en haut dès que plus rien ne défile.
 - Texte sous le code YouTube : décrit l'écran anglais « Google hasn't verified this app » > Advanced > Go to CatapulTV (normal pour une appli non validée, la validation Google n'est pas nécessaire en usage perso).
-- « À regarder plus tard » (Watch Later) : **inaccessible** par l'API YouTube depuis 2016 (la playlist `WL` revient toujours vide). Voir roadmap.
+- « À regarder plus tard » (Watch Later) : **inaccessible** par l'API YouTube officielle (vérifié dans l'historique de l'API : listes vides depuis le 15/09/2016, confirmé le 28/01/2021). Les applis qui l'affichent (SmartTube) passent par l'API interne non officielle. **Décision de l'utilisateur : une playlist normale** à la place, rien à coder.
+- **Image par défaut = la mire** (photo de la mire PM5544 envoyée par l'utilisateur) : `drawable-nodpi/mire.webp`, recadrée en 16:9 et **assombrie dans le fichier** (voile noir 55 %). `Backdrop` l'utilise comme image (en haut à droite, bords fondus) quand rien n'est sélectionné (démarrage) ou que l'élément n'a pas d'image (applis, messages, image introuvable) ; le dégradé garde la couleur de l'élément (bannière de l'appli).
+
+## Étape 11, menus « Ciné ambiant » (choisie, à faire)
+Issue de UI UX Pro Max (style « Modern Dark Cinema », adapté : angles droits, pas de flou animé sur la puce Mali). L'utilisateur trouve les menus actuels (noir uni, gris, jaune ambre, focus blanc) « cheap ».
+- Fond des menus : l'image de l'accueil floutée **une fois** et assombrie (bitmap préparé, gratuit à l'affichage), au lieu du noir uni.
+- Panneaux translucides (blanc 5-8 %) avec filet blanc fin (8 %) ; deux colonnes façon tvOS : liste à gauche, à droite grande icône dessinée + valeur actuelle + explication.
+- Sélection : panneau plus clair (~12 %), contour blanc fin, léger agrandissement. Blanc à plusieurs opacités, un seul accent discret (remplace l'ambre partout dans les menus).
+- Icônes dessinées à la place des emoji (y compris la météo). Concerne : Réglages, Applis/Rangées de l'accueil, ville, connexions, page Météo, accueil guidé.
 
 ## Étape 9, météo (codée, pas encore vue sur la télé)
 - **Sans ville, pas de météo** : `CityStore.cityId` est null par défaut (plus de Kingston d'office) ; `TopBar(cityId = null)` n'affiche rien à gauche. Le choix de la ville propose « Aucune ville (pas de météo) » en tête des provinces.
@@ -116,6 +125,7 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 - Notre `HomeButtonService` est **désactivé par chaque réinstallation** (confirmé) ; actuellement seul flar2.homebutton est actif et gère Home.
 
 ## Journal (une ligne par session, la plus récente en haut)
+- 2026-12-14 (fin d'après-midi) : essai de l'utilisateur (YouTube connecté, plantage dernière rangée) → squelettes + correctif ; Watch Later vérifié (impossible) ; mire comme image par défaut (codée, pas commitée). Télé injoignable : rien d'installé. PROCHAINE SESSION : installer, vérifier l'accueil guidé et la mire, puis étape 11.
 - 2026-12-14 (après-midi) : étapes 9 (météo) et 10 (accueil guidé, Plex facultatif) codées et compilées, pas installées (l'utilisateur vérifiait la version précédente sur la télé). PROCHAINE SESSION : installer, parcourir l'accueil guidé, la page Météo, Réglages > Compte Plex.
 - 2026-12-14 (nuit, seul) : étapes 5, 6, 7 codées ; identifiants Google ajoutés ; version optimisée installée sur la télé ; réglages vérifiés par adb (2 défauts corrigés). Étape 8 abandonnée. PROCHAINE SESSION : connecter YouTube (code sur google.com/device), vérifier à l'œil (liste « Reste à vérifier »), pousser sur GitHub (PRIVACY.md).
 - 2026-12-14 : étape 4 partie 4 faite : OK ouvre la fiche Plex (films, séries, épisodes, serveur partagé testés), coche « vu » et barre de progression façon Plex, notes dans la vitrine, voile léger derrière la description. PROCHAINE SESSION : étape 5 (rangée « Applis »).
