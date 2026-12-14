@@ -9,7 +9,11 @@ data class MediaItem(
     val meta: String,        // ex. « 2006 · 1 h 49 · Comédie, Drame »
     val summary: String,
     val credits: String,     // acteurs, ou nom de la chaîne
-    val color: Color,        // fond factice en attendant les vraies images
+    val color: Color = Color(0xFF1C1C24), // fond affiché sans image ou pendant son chargement
+    val posterUrl: String? = null,        // affiche (portrait)
+    val backdropUrl: String? = null,      // image de fond plein écran
+    val logoUrl: String? = null,          // logo du titre (PNG transparent), affiché à la place du titre écrit
+    val watched: Boolean = false,         // « déjà vu », quand la source le dit
 )
 
 /** Fournit les éléments d'une rangée page par page (Plex, YouTube… ou factice). */

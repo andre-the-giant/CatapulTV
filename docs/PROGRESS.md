@@ -29,9 +29,9 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 | 1 | Squelette : projet Kotlin/Compose for TV, appli HOME, fond plein écran + vitrine + rangées avec données factices, barre du haut (heure/date) | ✅ fait (+ retours : rangée calée en haut, dégradés, pagination factice) |
 | 2 | Touche Home via service d'accessibilité (sans toucher au paquet Google TV) | ✅ fait (amélioration possible : intercepter la touche, voir plus bas) |
 | 3 | Barre du haut complète : météo du jour + 5 jours (Environnement Canada, Kingston), réseau, réglages | ✅ fait |
-| 4 | Plex : connexion au compte (code PIN plex.tv/link), rangées films / séries / en cours, serveur de l'ami, vitrine avec image et détails, OK ouvre la fiche dans Plex | à faire |
+| 4 | Plex : connexion au compte (code PIN plex.tv/link), rangées films / séries / en cours, serveur de l'ami, vitrine avec image et détails, OK ouvre la fiche dans Plex | parties 1-3 faites (connexion, rangées choisies, visuel) ; partie 4 à faire |
 | 5 | Rangée « Applis » : tuiles d'applis ajoutables (Netflix, Prime…) | à faire |
-| 6 | Réglages : ajouter/retirer/réordonner les rangées, choisir la source | à faire |
+| 6 | Réglages : ajouter/retirer/réordonner les rangées, choisir la source | à faire (écran « Mes rangées » déjà fait pour Plex) |
 | 7 | YouTube : connexion Google, abonnements, playlists, tendances Canada, OK ouvre la vidéo | à faire |
 | 8 | Écran de veille photos (reporté, méthode à choisir) | plus tard |
 
@@ -46,10 +46,20 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 - Météo : `WeatherRepository.load(cityId)`, page ville `on-69` par défaut, rechargée toutes les 30 min (nouvel essai au bout de 5 min en cas d'échec). Emoji selon le code d'icône. Mention « Données Environnement Canada - [ville] ». La ville sera réglable plus tard (étape 6) : il suffira de passer un autre `cityId` à `TopBar`.
 - Boutons réseau (OK ouvre les réglages Wi-Fi) et réglages (OK ouvre les réglages Android en attendant l'étape 6). Depuis la première rangée, flèche haut va aux boutons.
 
-## Prochaine étape : 4, Plex
-- Voir le tableau : connexion par code PIN (plex.tv/link), rangées films / séries / en cours, serveur de l'ami, vitrine avec image et détails, OK ouvre la fiche dans Plex. Implémenter `RowSource`.
+## Étape 4, Plex (parties 1-3 faites, partie 4 à faire)
+- Rangée Plex = **serveur + bibliothèque + contenu** (ajouts récents / en cours / tout). Serveurs : Alienology (le sien), Fatflix et BRAD (partagés ; BRAD ne répond que par le relais Plex, lent).
+- Connexion : PIN `POST plex.tv/api/v2/pins?strong=false`, interrogé toutes les 2 s ; carte « code à saisir sur plex.tv/link » tant que non connecté. Jeton + rangées dans `PlexStore` (préférences privées, clé `row_specs`).
+- Serveurs : `GET plex.tv/api/v2/resources` ; serveur partagé = son propre `accessToken`. Adresse : https local > public > relais, `/identity` testé en parallèle (10 s, pour le relais), une seule fois par serveur. Pas de http (Android le bloque).
+- Chemins : films `/library/sections/K/all?type=1&sort=addedAt:desc` ; séries `type=2&sort=episode.addedAt:desc` (repli `addedAt`) ; en cours `/onDeck` ; pagination `X-Plex-Container-Start/Size`. Images `/photo/:/transcode` (logo du titre : `Image[type=clearLogo]`, `format=png`).
+- **« Mes rangées »** (`ui/RowsEditor.kt`, `RowsEditorState` dans `data/HomeRows.kt`) : s'ouvre à la première connexion ; **appui long sur ⚙** pour le rouvrir (en attendant l'étape 6). Grille bibliothèques × contenus (cases à cocher) + liste ordonnée (OK prend, haut/bas déplace, OK pose). L'étape 6 n'aura qu'à y ajouter l'entrée Réglages et YouTube.
+- Accueil (validé par l'utilisateur, ne pas changer sans demander) : fond = dégradé des couleurs de l'image (Palette) + image réduite aux 2/3 en haut à droite, fondue à gauche et en bas (`ui/Backdrop.kt`) ; vitrine réduite (logo du titre sinon titre 28 sp, 16 dp avant les détails) ; affiches 110×165 ; logo Plex moitié de la hauteur des affiches, aligné en haut, infos de la rangée dessous ; bande en bas de l'écran, on voit juste le haut de la rangée suivante.
+- Navigation : focus initial sur la 1re affiche (réessayé à chaque image) ; « haut » remonte d'une rangée (géré à la main, la rangée du dessus n'existe pas hors écran) ; barre du haut atteignable seulement depuis la 1re rangée ; **Retour** dans une rangée = revenir à la 1re affiche.
+- Dépendances ajoutées : Coil 3.6.3 (3.7.0 exige le SDK 37.1), Palette 1.1.0.
+- `RowState` : une erreur ne marque pas la fin ; rangée vide ou en erreur masquée (`isHidden`).
+- **Partie 4 (prochaine session)** : coche « déjà vu » sur les affiches (`MediaItem.watched` déjà rempli), OK sur une affiche ouvre la fiche dans Plex (lien `plex://` à tester, sinon ouvrir l'appli). Le logo du titre est déjà fait.
 
 ## Journal (une ligne par session, la plus récente en haut)
+- 2026-12-13 : étape 4 parties 1-3 faites et validées sur la télé (connexion Plex, écran « Mes rangées », fond aux couleurs de l'image, logo du titre, Retour). PROCHAINE SESSION : étape 4 partie 4 (coche « déjà vu », OK ouvre la fiche Plex).
 - 2026-12-13 : étape 3 faite (météo Environnement Canada, réseau, réglages, heure 24 h, angles droits partout). PROCHAINE SESSION : étape 4 (Plex).
 - 2026-12-13 : étape 2 faite (service d'accessibilité Home), installée et activée sur la télé. LTvLauncher désinstallé. PROCHAINE SESSION : étape 3.
 - 2026-12-13 : retours étape 1 faits et commités. PROCHAINE SESSION : étape 2 (touche Home).

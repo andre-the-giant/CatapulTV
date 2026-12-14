@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.IconButton
+import androidx.compose.ui.focus.focusProperties
 import androidx.tv.material3.IconButtonDefaults
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Text
@@ -50,7 +51,12 @@ private const val RETRY_MS = 5 * 60_000L
  * [cityId] : page ville d'Environnement Canada (réglable plus tard).
  */
 @Composable
-fun TopBar(modifier: Modifier = Modifier, cityId: String = WeatherRepository.KINGSTON) {
+fun TopBar(
+    modifier: Modifier = Modifier,
+    cityId: String = WeatherRepository.KINGSTON,
+    buttonsFocusable: Boolean = true, // faux quand la barre est estompée : « haut » ne doit pas y aller
+    onEditRows: () -> Unit = {},      // appui long sur ⚙ : « Mes rangées » (en attendant l'étape 6)
+) {
     val context = LocalContext.current
     val weather by produceState<Weather?>(null, cityId) {
         while (true) {
@@ -66,7 +72,7 @@ fun TopBar(modifier: Modifier = Modifier, cityId: String = WeatherRepository.KIN
         WeatherPanel(weather)
         Spacer(Modifier.weight(1f))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BarButton(onClick = { context.openSettings(Settings.ACTION_WIFI_SETTINGS) }) {
+            BarButton(buttonsFocusable, onClick = { context.openSettings(Settings.ACTION_WIFI_SETTINGS) }) {
                 val color = LocalContentColor.current
                 when (network) {
                     NetworkKind.WIFI -> WifiIcon(color)
@@ -75,7 +81,7 @@ fun TopBar(modifier: Modifier = Modifier, cityId: String = WeatherRepository.KIN
                 }
             }
             Spacer(Modifier.width(8.dp))
-            BarButton(onClick = { context.openSettings(Settings.ACTION_SETTINGS) }) {
+            BarButton(buttonsFocusable, onClick = { context.openSettings(Settings.ACTION_SETTINGS) }, onLongClick = onEditRows) {
                 SettingsIcon(LocalContentColor.current)
             }
             Spacer(Modifier.width(12.dp))
@@ -133,9 +139,16 @@ private fun WeatherPanel(weather: Weather?) {
 private fun Int?.degrees() = this?.let { "$it°" } ?: "–"
 
 @Composable
-private fun BarButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+private fun BarButton(
+    focusable: Boolean,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
     IconButton(
         onClick = onClick,
+        onLongClick = onLongClick,
+        modifier = Modifier.focusProperties { canFocus = focusable },
         shape = IconButtonDefaults.shape(RectangleShape),
         colors = IconButtonDefaults.colors(
             containerColor = PillColor,

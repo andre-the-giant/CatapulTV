@@ -38,4 +38,9 @@ dependencies {
     implementation("androidx.tv:tv-material:1.1.0")
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.core:core-ktx:1.18.0")
+    // Chargement des images (affiches et fonds Plex).
+    implementation("io.coil-kt.coil3:coil-compose:3.6.3")
+    implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")
+    // Couleurs dominantes de l'image de fond.
+    implementation("androidx.palette:palette-ktx:1.1.0")
 }

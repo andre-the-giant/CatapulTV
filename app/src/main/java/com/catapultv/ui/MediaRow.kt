@@ -12,6 +12,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.runtime.Composable
@@ -43,20 +48,32 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import coil3.compose.AsyncImage
 import com.catapultv.data.MediaItem
 import com.catapultv.data.RowState
 import kotlinx.coroutines.launch
 
 private val PosterWidth = 110.dp
 private val PosterHeight = 165.dp
+private val LogoHeight = PosterHeight / 2
 private val CardShape = RectangleShape
 
-/** Une rangée : titre, puis tuile logo de l'appli, puis les affiches (chargées par pages). */
+/** Une rangée : tuile logo de l'appli (avec les infos de la rangée dessous), puis les affiches (chargées par pages). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MediaRow(
@@ -69,23 +86,35 @@ fun MediaRow(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val rowList = rememberLazyListState()
+    var focusedIndex by remember { mutableIntStateOf(-1) } // -1 : le logo
     val row = state.row
     val fade = with(LocalDensity.current) { Safe.horizontal.toPx() }
 
     LaunchedEffect(state) { if (state.items.isEmpty()) state.loadMore() }
 
     Column(modifier) {
-        Text(
-            row.title + "  ·  " + row.appName,
-            fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
-            modifier = Modifier.padding(start = Safe.horizontal),
-        )
         // Défilement horizontal : comportement TV par défaut (la rangée verticale, elle, ne bouge pas seule).
         CompositionLocalProvider(LocalBringIntoViewSpec provides horizontalSpec) {
             LazyRow(
-                contentPadding = PaddingValues(horizontal = Safe.horizontal, vertical = 14.dp),
+                state = rowList,
+                contentPadding = PaddingValues(start = Safe.horizontal, end = Safe.horizontal, top = 10.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.Top, // logo aligné sur le haut des affiches, infos de la rangée dessous
                 modifier = Modifier
+                    // Retour : revient à la première affiche de la rangée (si on n'y est pas déjà).
+                    .onPreviewKeyEvent { ev ->
+                        if (ev.key != Key.Back || focusedIndex <= 0 || firstItemFocusRequester == null)
+                            return@onPreviewKeyEvent false
+                        if (ev.type == KeyEventType.KeyUp) scope.launch {
+                            rowList.scrollToItem(0)
+                            repeat(30) {
+                                withFrameNanos { }
+                                if (runCatching { firstItemFocusRequester.requestFocus() }.getOrDefault(false)) return@launch
+                            }
+                        }
+                        true
+                    }
                     // Bords gauche et droit en dégradé au lieu d'une coupure nette.
                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                     .drawWithContent {
@@ -104,8 +133,9 @@ fun MediaRow(
                     AppLogoTile(
                         packageName = row.appPackage,
                         appName = row.appName,
+                        caption = row.title.split(" · "),
                         onClick = { launchApp(context, row.appPackage) },
-                        onFocused = onRowFocused,
+                        onFocused = { focusedIndex = -1; onRowFocused() },
                     )
                 }
                 itemsIndexed(state.items, key = { _, it -> it.id }) { index, item ->
@@ -113,6 +143,7 @@ fun MediaRow(
                         item = item,
                         onClick = { launchApp(context, row.appPackage) },
                         onFocused = {
+                            focusedIndex = index
                             onRowFocused()
                             onItemFocused(item)
                             if (state.needsMore(index)) scope.launch { state.loadMore() }
@@ -134,42 +165,77 @@ private fun PosterCard(item: MediaItem, onClick: () -> Unit, onFocused: () -> Un
             .size(PosterWidth, PosterHeight)
             .onFocusChanged { if (it.isFocused) onFocused() },
         shape = CardDefaults.shape(CardShape),
-        scale = CardDefaults.scale(focusedScale = 1.1f),
+        scale = CardDefaults.scale(focusedScale = 1.08f),
         border = CardDefaults.border(
             focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = CardShape),
         ),
     ) {
-        // Affiche factice : un dégradé et le titre, en attendant les vraies images.
+        // Dégradé et titre en dessous ; l'affiche les recouvre une fois chargée.
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(listOf(item.color, item.color.copy(alpha = 0.55f).compositeOverBlack()))
             ),
             contentAlignment = Alignment.Center,
         ) {
-            Text(item.title, color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center)
+            Text(
+                item.title, color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.padding(8.dp),
+            )
+            if (item.posterUrl != null) {
+                AsyncImage(
+                    model = item.posterUrl, contentDescription = item.title,
+                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun AppLogoTile(packageName: String, appName: String, onClick: () -> Unit, onFocused: () -> Unit) {
+private fun AppLogoTile(
+    packageName: String,
+    appName: String,
+    caption: List<String>,
+    onClick: () -> Unit,
+    onFocused: () -> Unit,
+) {
     val context = LocalContext.current
     val banner = remember(packageName) { loadBanner(context, packageName) }
+    val width = LogoHeight * (banner?.ratio ?: (16f / 9f))
+    Column(Modifier.width(width)) {
+        LogoCard(banner, appName, width, onClick, onFocused)
+        // Infos de la rangée sous le logo : bibliothèque, puis le reste (contenu, serveur) en plus petit.
+        Spacer(Modifier.height(10.dp))
+        caption.forEachIndexed { i, line ->
+            Text(
+                line,
+                fontSize = if (i == 0) 12.sp else 10.sp,
+                fontWeight = if (i == 0) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (i == 0) TextSecondary else TextSecondary.copy(alpha = 0.6f),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LogoCard(banner: AppBanner?, appName: String, width: Dp, onClick: () -> Unit, onFocused: () -> Unit) {
+    // Moitié de la hauteur des affiches, largeur selon les proportions du logo : pas de bandes autour.
     Card(
         onClick = onClick,
         modifier = Modifier
-            .size(PosterHeight * 16 / 9 * 0.75f, PosterHeight)
+            .size(width, LogoHeight)
             .onFocusChanged { if (it.isFocused) onFocused() },
         shape = CardDefaults.shape(CardShape),
-        scale = CardDefaults.scale(focusedScale = 1.08f),
+        scale = CardDefaults.scale(focusedScale = 1.1f),
         border = CardDefaults.border(
             focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = CardShape),
         ),
-        colors = CardDefaults.colors(containerColor = Color(0xFF1C1C24)),
+        colors = CardDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color.Transparent),
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             if (banner != null) {
-                Image(banner, contentDescription = appName, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                Image(banner.image, contentDescription = appName, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
             } else {
                 Text(appName, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             }
@@ -179,10 +245,16 @@ private fun AppLogoTile(packageName: String, appName: String, onClick: () -> Uni
 
 private fun Color.compositeOverBlack(): Color = Color(red * alpha, green * alpha, blue * alpha, 1f)
 
-private fun loadBanner(context: Context, packageName: String): ImageBitmap? = runCatching {
+/** Logo de l'appli (bannière TV, sinon icône) et ses proportions largeur / hauteur. */
+private class AppBanner(val image: ImageBitmap, val ratio: Float)
+
+private fun loadBanner(context: Context, packageName: String): AppBanner? = runCatching {
     val pm = context.packageManager
     val drawable = pm.getApplicationBanner(packageName) ?: pm.getApplicationIcon(packageName)
-    drawable.toBitmap(320, 180).asImageBitmap()
+    val w = drawable.intrinsicWidth.takeIf { it > 0 } ?: 320
+    val h = drawable.intrinsicHeight.takeIf { it > 0 } ?: 180
+    val height = 240 // assez de pixels pour la hauteur du logo
+    AppBanner(drawable.toBitmap((height * w.toFloat() / h).toInt(), height).asImageBitmap(), w.toFloat() / h)
 }.getOrNull()
 
 fun launchApp(context: Context, packageName: String) {

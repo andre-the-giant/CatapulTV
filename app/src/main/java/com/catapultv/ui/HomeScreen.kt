@@ -1,7 +1,6 @@
 package com.catapultv.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -26,23 +25,35 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.catapultv.data.FakeData
+import com.catapultv.data.HomeRows
 import com.catapultv.data.MediaItem
-import com.catapultv.data.RowState
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /** Hauteur de la zone des rangées : une rangée complète + le haut de la suivante. */
-private val RowsAreaHeight = 270.dp
+/** Hauteur d'une rangée (affiches + marges), pour que la dernière puisse se caler en haut. */
+private val RowHeight = 190.dp
+
+/** Zone des rangées, en bas de l'écran : une rangée complète + juste le haut de la suivante. */
+private val RowsAreaHeight = RowHeight + 28.dp
 
 /** La colonne des rangées ne défile jamais toute seule vers l'élément sélectionné : c'est nous qui la calons. */
 private val NoAutoScroll = object : BringIntoViewSpec {
@@ -56,18 +67,41 @@ private val NoAutoScroll = object : BringIntoViewSpec {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen() {
-    val rowStates = remember { FakeData.rows.map(::RowState) }
+    val context = LocalContext.current
+    val homeRows = remember { HomeRows(context) }
+    LaunchedEffect(homeRows) { homeRows.run() }
+    // Portée qui survit à l'écran « Mes rangées » (déclarée avant le retour anticipé ci-dessous).
+    val scope = rememberCoroutineScope()
+    // Choix des rangées (première connexion ou appui long sur ⚙) à la place de l'accueil.
+    homeRows.editor?.let { RowsEditorScreen(it); return }
+    val rowStates = homeRows.rows
+    // Les rangées vides (source vide ou en erreur) sont masquées.
+    val visibleRows = rowStates.filterNot { it.isHidden }
     var focusedItem by remember { mutableStateOf<MediaItem?>(null) }
     var focusedRow by remember { mutableIntStateOf(0) }
     val listState = rememberLazyListState()
-    val firstFocus = remember { FocusRequester() }
+    // Une cible de focus par rangée : sa première affiche (pour le focus initial et pour « haut »).
+    val entryFocus = remember(rowStates) { rowStates.associateWith { FocusRequester() } }
     val horizontalSpec = LocalBringIntoViewSpec.current
 
-    // Focus initial sur la première affiche, dès que la première page est arrivée.
-    LaunchedEffect(Unit) {
-        snapshotFlow { rowStates.first().items.isNotEmpty() }.first { it }
-        focusedItem = rowStates.first().items.first()
-        runCatching { firstFocus.requestFocus() }
+    // À chaque nouvelle liste de rangées : on charge la première page de toutes (pour savoir
+    // lesquelles sont vides), puis focus sur la première affiche de la première rangée visible.
+    LaunchedEffect(rowStates) {
+        focusedItem = null
+        focusedRow = 0
+        listState.scrollToItem(0)
+        rowStates.forEach { launch { it.loadMore() } }
+        // On observe aussi « a-t-elle des éléments » : la rangée elle-même ne change pas quand ils arrivent.
+        val first = snapshotFlow {
+            val row = rowStates.firstOrNull { !it.isHidden }
+            row to (row == null || row.items.isNotEmpty())
+        }.first { it.second }.first ?: return@LaunchedEffect
+        focusedItem = first.items.first()
+        // L'affiche n'existe qu'une fois la rangée composée et mesurée : on réessaie à chaque image.
+        repeat(60) {
+            withFrameNanos { }
+            if (runCatching { entryFocus.getValue(first).requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+        }
     }
     // La rangée sélectionnée reste toujours calée en haut de la zone.
     LaunchedEffect(focusedRow) { listState.animateScrollToItem(focusedRow) }
@@ -75,52 +109,65 @@ fun HomeScreen() {
     val topBarAlpha by animateFloatAsState(if (focusedRow == 0) 1f else 0f, tween(300), label = "topbar")
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        // 1. Fond plein écran (factice : un dégradé de la couleur de l'élément).
-        Crossfade(targetState = focusedItem, animationSpec = tween(400), label = "backdrop") { item ->
-            val c = item?.color ?: Color(0xFF15151C)
-            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(c, c.copy(alpha = 0.35f)))))
-        }
-        // 2. Assombrissement à gauche et en bas pour que le texte reste lisible.
+        // 1. Fond : dégradé aux couleurs de l'image, image réduite en haut à droite.
+        Backdrop(focusedItem)
+        // 2. Léger assombrissement en bas, sous les rangées.
         Box(Modifier.fillMaxSize().background(
-            Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.85f), 0.65f to Color.Transparent)
-        ))
-        Box(Modifier.fillMaxSize().background(
-            Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.9f))
+            Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.5f))
         ))
 
-        // 3. Contenu.
-        Column(Modifier.fillMaxSize().padding(top = Safe.vertical)) {
-            TopBar(Modifier.padding(horizontal = Safe.horizontal).alpha(topBarAlpha))
+        // 3. Contenu (barre du haut remontée : demi-marge).
+        Column(Modifier.fillMaxSize().padding(top = Safe.vertical / 2)) {
+            TopBar(Modifier.padding(horizontal = Safe.horizontal).alpha(topBarAlpha), buttonsFocusable = focusedRow == 0,
+                onEditRows = { scope.launch { homeRows.editRows() } },
+            )
             Hero(
                 item = focusedItem,
-                modifier = Modifier.padding(horizontal = Safe.horizontal).padding(top = 12.dp).weight(1f),
+                modifier = Modifier.padding(horizontal = Safe.horizontal).padding(top = 28.dp).weight(1f),
             )
             CompositionLocalProvider(LocalBringIntoViewSpec provides NoAutoScroll) {
                 LazyColumn(
                     state = listState,
                     userScrollEnabled = false,
                     // Marge en bas pour que même la dernière rangée puisse se caler en haut.
-                    contentPadding = PaddingValues(bottom = RowsAreaHeight - 200.dp),
+                    contentPadding = PaddingValues(bottom = RowsAreaHeight - RowHeight),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(RowsAreaHeight)
                         // Les rangées coupées en bas s'effacent en dégradé.
+                        // « Haut » : la rangée du dessus est hors écran (donc pas encore créée) et la télé
+                        // ne la trouve pas toute seule. On remonte la liste puis on lui donne le focus.
+                        .onPreviewKeyEvent { ev ->
+                            if (ev.type != KeyEventType.KeyDown || ev.key != Key.DirectionUp || focusedRow == 0)
+                                return@onPreviewKeyEvent false
+                            val target = visibleRows.getOrNull(focusedRow - 1) ?: return@onPreviewKeyEvent false
+                            val targetIndex = focusedRow - 1
+                            scope.launch {
+                                listState.scrollToItem(targetIndex)
+                                repeat(30) {
+                                    withFrameNanos { }
+                                    if (runCatching { entryFocus[target]?.requestFocus() == true }.getOrDefault(false)) return@launch
+                                }
+                            }
+                            true
+                        }
                         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                         .drawWithContent {
                             drawContent()
                             drawRect(
-                                Brush.verticalGradient(0.72f to Color.Black, 1f to Color.Transparent),
+                                // Seul l'aperçu de la rangée suivante s'efface.
+                                Brush.verticalGradient(RowHeight / RowsAreaHeight to Color.Black, 1f to Color.Transparent),
                                 blendMode = BlendMode.DstIn,
                             )
                         },
                 ) {
-                    itemsIndexed(rowStates) { index, state ->
+                    itemsIndexed(visibleRows, key = { _, state -> System.identityHashCode(state) }) { index, state ->
                         MediaRow(
                             state = state,
                             horizontalSpec = horizontalSpec,
                             onItemFocused = { focusedItem = it },
                             onRowFocused = { focusedRow = index },
-                            firstItemFocusRequester = if (index == 0) firstFocus else null,
+                            firstItemFocusRequester = entryFocus[state],
                         )
                     }
                 }

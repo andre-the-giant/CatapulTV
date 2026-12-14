@@ -3,7 +3,7 @@ package com.catapultv.data
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.delay
 
-/** Données factices, générées à l'infini. Remplacées par Plex et YouTube aux étapes 4 et 7. */
+/** Données factices, générées à l'infini. La rangée YouTube sera remplacée à l'étape 7. */
 object FakeData {
     private val palette = listOf(
         Color(0xFF8E2A1E), Color(0xFF1E4D8E), Color(0xFF2E6B3A), Color(0xFF6B2E6B),
@@ -27,8 +27,6 @@ object FakeData {
     }
 
     val rows = listOf(
-        HomeRow("Films ajoutés", "Plex", "com.plexapp.android", source("films", "Film", "Acteur A, Actrice B, Acteur C")),
-        HomeRow("Séries ajoutées", "Plex", "com.plexapp.android", source("series", "Série", "Actrice D, Acteur E")),
         HomeRow("Vidéos YouTube", "YouTube", "com.google.android.youtube.tv", source("youtube", "Vidéo", "Nom de la chaîne")),
     )
 }

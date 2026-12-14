@@ -1,0 +1,206 @@
+package com.catapultv.data.plex
+
+import com.catapultv.data.MediaItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+/** Jeton refusé par Plex (révoqué ou expiré) : il faut se reconnecter. */
+class PlexAuthException : IOException("Jeton Plex refusé")
+
+/** Réponse HTTP en erreur (hors 401). */
+class PlexHttpException(val code: Int, url: String) : IOException("HTTP $code sur $url")
+
+data class PlexPin(val id: Long, val code: String, val expiresInSeconds: Int)
+
+/** Un serveur Plex accessible au compte : le sien (owned) ou celui d'un ami. */
+data class PlexServer(
+    val id: String,            // clientIdentifier, fixe
+    val name: String,
+    val owned: Boolean,
+    val accessToken: String,   // jeton propre à ce serveur (indispensable pour un serveur partagé)
+    val candidateUris: List<String>, // adresses à essayer, de la meilleure à la moins bonne
+)
+
+/** Adresse qui répond, et le jeton à utiliser avec. */
+data class PlexConnection(val serverId: String, val uri: String, val token: String)
+
+data class PlexSection(val key: String, val title: String, val type: String) // type : movie, show, artist, photo
+
+/** Appels à plex.tv et aux serveurs Plex. Réponses en JSON. */
+class PlexApi(private val clientId: String) {
+
+    private fun headers(token: String?) = buildMap {
+        put("Accept", "application/json")
+        put("X-Plex-Client-Identifier", clientId)
+        put("X-Plex-Product", "CatapulTV")
+        put("X-Plex-Version", "0.1.0")
+        put("X-Plex-Platform", "Android")
+        put("X-Plex-Device", "Android TV")
+        put("X-Plex-Device-Name", "CatapulTV")
+        if (token != null) put("X-Plex-Token", token)
+    }
+
+    private suspend fun request(
+        url: String, token: String? = null, method: String = "GET", timeoutMs: Int = 10_000,
+    ): String = withContext(Dispatchers.IO) {
+        val c = URL(url).openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = method
+            c.connectTimeout = timeoutMs
+            c.readTimeout = timeoutMs
+            headers(token).forEach { (k, v) -> c.setRequestProperty(k, v) }
+            if (method == "POST") {
+                c.doOutput = true
+                c.setFixedLengthStreamingMode(0)
+            }
+            when (val code = c.responseCode) {
+                in 200..299 -> c.inputStream.bufferedReader().use { it.readText() }
+                401 -> throw PlexAuthException()
+                else -> throw PlexHttpException(code, url.substringBefore('?'))
+            }
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    // --- Connexion par code (plex.tv/link) ---
+
+    suspend fun createPin(): PlexPin {
+        val o = JSONObject(request("$PLEX_TV/pins?strong=false", method = "POST"))
+        return PlexPin(o.getLong("id"), o.getString("code"), o.optInt("expiresIn", 900))
+    }
+
+    /** Jeton du compte une fois le code saisi sur plex.tv/link, sinon null. */
+    suspend fun pinToken(id: Long): String? {
+        val o = JSONObject(request("$PLEX_TV/pins/$id"))
+        return if (o.isNull("authToken")) null else o.getString("authToken").ifBlank { null }
+    }
+
+    // --- Serveurs ---
+
+    /** Serveurs du compte : le sien d'abord, puis ceux partagés par des amis. */
+    suspend fun servers(token: String): List<PlexServer> {
+        val arr = JSONArray(request("$PLEX_TV/resources?includeHttps=1&includeRelay=1", token))
+        return arr.objects()
+            .filter { it.optString("provides").split(',').contains("server") }
+            .map { r ->
+                val connections = r.optJSONArray("connections").objects()
+                PlexServer(
+                    id = r.getString("clientIdentifier"),
+                    name = r.optString("name"),
+                    owned = r.optBoolean("owned"),
+                    accessToken = r.optString("accessToken").ifBlank { token },
+                    candidateUris = rankUris(connections),
+                )
+            }
+            .sortedByDescending { it.owned }
+    }
+
+    /**
+     * Ordre d'essai : réseau local, puis adresse publique, puis relais Plex (plus lent, en dernier recours).
+     * Uniquement en https (adresses plex.direct) : Android refuse le http non chiffré par défaut.
+     */
+    private fun rankUris(connections: List<JSONObject>): List<String> {
+        val https = connections.filter { it.optString("protocol") == "https" }
+        val local = https.filter { it.optBoolean("local") && !it.optBoolean("relay") }
+        val remote = https.filter { !it.optBoolean("local") && !it.optBoolean("relay") }
+        val relay = https.filter { it.optBoolean("relay") }
+        return (local + remote + relay).map { it.getString("uri") }.distinct()
+    }
+
+    /** Essaie toutes les adresses en même temps et garde la mieux classée qui répond. */
+    suspend fun connect(server: PlexServer): PlexConnection? = coroutineScope {
+        val probes = server.candidateUris.map { uri ->
+            // 10 s : le relais Plex (dernier recours) répond lentement.
+            async { runCatching { request("$uri/identity", server.accessToken, timeoutMs = 10_000) }.isSuccess }
+        }
+        val index = probes.indexOfFirst { it.await() }
+        probes.forEach { it.cancel() }
+        if (index < 0) null else PlexConnection(server.id, server.candidateUris[index], server.accessToken)
+    }
+
+    // --- Bibliothèques et éléments ---
+
+    suspend fun sections(conn: PlexConnection): List<PlexSection> {
+        val mc = JSONObject(request("${conn.uri}/library/sections", conn.token)).getJSONObject("MediaContainer")
+        return mc.optJSONArray("Directory").objects().map {
+            PlexSection(it.getString("key"), it.optString("title"), it.optString("type"))
+        }
+    }
+
+    /** Une page d'éléments de [path] (chemin avec éventuels paramètres), convertis pour l'accueil. */
+    suspend fun items(conn: PlexConnection, path: String, start: Int, size: Int): List<MediaItem> {
+        val sep = if ('?' in path) '&' else '?'
+        val url = "${conn.uri}$path${sep}X-Plex-Container-Start=$start&X-Plex-Container-Size=$size"
+        val mc = JSONObject(request(url, conn.token)).getJSONObject("MediaContainer")
+        return mc.optJSONArray("Metadata").objects().map { toMediaItem(conn, it) }
+    }
+
+    private fun toMediaItem(conn: PlexConnection, m: JSONObject): MediaItem {
+        val type = m.optString("type")
+        val episode = type == "episode"
+        val meta = buildList {
+            if (episode) {
+                add("S${m.optInt("parentIndex")} · É${m.optInt("index")}")
+                m.optString("title").ifBlank { null }?.let(::add)
+            } else {
+                m.optInt("year").takeIf { it > 0 }?.toString()?.let(::add)
+            }
+            m.optLong("duration").takeIf { it > 0 && type != "show" }?.let { add(formatDuration(it)) }
+            if (type == "show") m.optInt("childCount").takeIf { it > 0 }?.let { add(if (it == 1) "1 saison" else "$it saisons") }
+            m.optJSONArray("Genre").objects().take(3).map { it.optString("tag") }
+                .filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.let { add(it.joinToString(", ")) }
+            m.optString("contentRating").ifBlank { null }?.let(::add)
+        }.joinToString(" · ")
+
+        val watched = when (type) {
+            "show", "season" -> m.optInt("leafCount") > 0 && m.optInt("viewedLeafCount") >= m.optInt("leafCount")
+            else -> m.optInt("viewCount") > 0
+        }
+        val poster = if (episode) m.optString("grandparentThumb").ifBlank { m.optString("parentThumb") } else m.optString("thumb")
+        val art = m.optString("art").ifBlank { m.optString("grandparentArt") }
+        val logo = m.optJSONArray("Image").objects().firstOrNull { it.optString("type") == "clearLogo" }?.optString("url").orEmpty()
+
+        return MediaItem(
+            id = "plex-${conn.serverId}-${m.optString("ratingKey")}",
+            title = if (episode) m.optString("grandparentTitle") else m.optString("title"),
+            meta = meta,
+            summary = m.optString("summary"),
+            credits = m.optJSONArray("Role").objects().take(4).joinToString(", ") { it.optString("tag") },
+            posterUrl = imageUrl(conn, poster, 240, 360),
+            backdropUrl = imageUrl(conn, art, 1280, 720),
+            logoUrl = imageUrl(conn, logo, 600, 240, png = true),
+            watched = watched,
+        )
+    }
+
+    /** Image redimensionnée par le serveur (moins lourde à charger, surtout par le relais). */
+    private fun imageUrl(conn: PlexConnection, path: String, width: Int, height: Int, png: Boolean = false): String? {
+        if (path.isBlank()) return null
+        val encoded = URLEncoder.encode(path, "UTF-8")
+        // Logo : PNG pour garder la transparence, et pas d'agrandissement forcé (minSize/upscale).
+        val sizing = if (png) "&format=png" else "&minSize=1&upscale=1"
+        return "${conn.uri}/photo/:/transcode?width=$width&height=$height$sizing" +
+            "&url=$encoded&X-Plex-Token=${conn.token}"
+    }
+
+    private fun formatDuration(ms: Long): String {
+        val minutes = ms / 60_000
+        return if (minutes < 60) "$minutes min" else "${minutes / 60} h ${"%02d".format(minutes % 60)}"
+    }
+
+    companion object {
+        private const val PLEX_TV = "https://plex.tv/api/v2"
+    }
+}
+
+private fun JSONArray?.objects(): List<JSONObject> =
+    if (this == null) emptyList() else List(length()) { getJSONObject(it) }
