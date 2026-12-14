@@ -30,7 +30,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,6 +50,7 @@ import coil3.request.SuccessResult
 import coil3.toBitmap
 import kotlinx.coroutines.withTimeoutOrNull
 import com.catapultv.data.MediaItem
+import com.catapultv.data.Rating
 
 /** Distance parcourue par le titre en glissant. */
 private val TitleSlide = 90.dp
@@ -127,11 +131,26 @@ private fun HeroTitle(title: TitleContent) {
     }
 }
 
-/** Infos (année, durée, genres), résumé sur deux lignes, acteurs. */
+private val RatingColors = mapOf("IMDb" to Color(0xFFF5C518), "TMDB" to Color(0xFF01B4E4))
+
+/** « IMDb 7,0   🍅 75 %   🍿 76 % » : source en gras (couleur de la marque pour IMDb et TMDB), puis la note. */
+private fun ratingsText(ratings: List<Rating>) = buildAnnotatedString {
+    ratings.forEachIndexed { i, r ->
+        if (i > 0) append("    ")
+        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = RatingColors[r.source] ?: Color.Unspecified)) { append(r.source) }
+        append(" "); append(r.value)
+    }
+}
+
+/** Infos (année, durée, genres), notes, résumé sur deux lignes, acteurs. */
 @Composable
 private fun HeroDetails(item: MediaItem) {
     Column {
         Text(item.meta, fontSize = 12.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, style = Readable)
+        if (item.ratings.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Text(ratingsText(item.ratings), fontSize = 12.sp, color = Color.White, maxLines = 1, style = Readable)
+        }
         Spacer(Modifier.height(6.dp))
         Text(
             item.summary, fontSize = 13.sp, color = Color.White, lineHeight = 18.sp,

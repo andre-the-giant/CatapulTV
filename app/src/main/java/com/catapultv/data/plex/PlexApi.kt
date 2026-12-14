@@ -1,6 +1,7 @@
 package com.catapultv.data.plex
 
 import com.catapultv.data.MediaItem
+import com.catapultv.data.Rating
 import com.catapultv.data.WatchState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -13,6 +14,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.text.Normalizer
+import java.util.Locale
+import kotlin.math.roundToInt
 
 /** Jeton refusé par Plex (révoqué ou expiré) : il faut se reconnecter. */
 class PlexAuthException : IOException("Jeton Plex refusé")
@@ -187,6 +190,7 @@ class PlexApi(private val clientId: String) {
             logoUrl = imageUrl(conn, logo, 1000, 400, png = true), // affiché jusqu'à 920 × 300 px
             watch = watch,
             openUri = detailsUri(conn.serverId, m),
+            ratings = ratings(m),
         )
     }
 
@@ -203,6 +207,35 @@ class PlexApi(private val clientId: String) {
             "show" -> "$base/show/${slug(m, "")}/$key"
             "episode" -> "$base/show/${slug(m, "grandparent")}/${m.optString("grandparentRatingKey")}" +
                 "/s/${m.optInt("parentIndex")}/${m.optString("parentRatingKey")}/e/${m.optInt("index")}/$key"
+            else -> null
+        }
+    }
+
+    /**
+     * Notes : tableau Rating s'il est là (fiche détaillée), sinon les champs rating / audienceRating
+     * des listes, dont la source est donnée par l'image (imdb://, rottentomatoes://, themoviedb://).
+     */
+    private fun ratings(m: JSONObject): List<Rating> {
+        val raw = m.optJSONArray("Rating").objects().map { it.optString("image") to it.optDouble("value") }
+            .ifEmpty {
+                listOf(
+                    m.optString("ratingImage") to m.optDouble("rating"),
+                    m.optString("audienceRatingImage") to m.optDouble("audienceRating"),
+                )
+            }
+        return raw.mapNotNull { (image, value) -> toRating(image, value) }.distinctBy { it.source }
+    }
+
+    private fun toRating(image: String, value: Double): Rating? {
+        if (value.isNaN() || value <= 0) return null
+        val score = String.format(Locale.CANADA_FRENCH, "%.1f", value)
+        val percent = "${(value * 10).roundToInt()} %"
+        return when {
+            image.startsWith("imdb://") -> Rating("IMDb", score)
+            image.startsWith("themoviedb://") -> Rating("TMDB", score)
+            image.startsWith("rottentomatoes://image.rating.ripe") ||
+                image.startsWith("rottentomatoes://image.rating.rotten") -> Rating("🍅", percent)
+            image.startsWith("rottentomatoes://") -> Rating("🍿", percent) // upright / spilled : le public
             else -> null
         }
     }

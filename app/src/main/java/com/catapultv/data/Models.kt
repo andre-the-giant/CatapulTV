@@ -15,7 +15,11 @@ data class MediaItem(
     val logoUrl: String? = null,          // logo du titre (PNG transparent), affiché à la place du titre écrit
     val watch: WatchState? = null,        // état de visionnage, quand la source le connaît (Plex)
     val openUri: String? = null,          // lien qui ouvre la fiche dans l'appli de la rangée
+    val ratings: List<Rating> = emptyList(), // notes (IMDb, Rotten Tomatoes, TMDB)
 )
+
+/** Une note : sa source (« IMDb », « 🍅 » critiques Rotten Tomatoes, « 🍿 » public, « TMDB ») et sa valeur affichée. */
+data class Rating(val source: String, val value: String)
 
 /** État de visionnage, affiché comme dans l'appli Plex : coche si vu, barre de progression si commencé. */
 data class WatchState(

@@ -61,6 +61,7 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 - `RowState` : une erreur ne marque pas la fin ; rangée vide ou en erreur masquée (`isHidden`).
 - Tailles demandées au serveur : affiches 300×450, fonds 1280×720, logos 1000×400 (PNG).
 - **OK ouvre la fiche** (`MediaItem.openUri`, `openItem` dans MediaRow) avec les routes internes de l'appli Plex (trouvées dans son bundle JS, testées) : film `plex://libraries/{serveur}/movie/{slug}/{ratingKey}`, série `.../show/{slug}/{ratingKey}`, épisode `.../show/{slug}/{showKey}/s/{saison}/{seasonKey}/e/{n}/{ratingKey}` (c'est la clé de l'épisode qui compte). Le slug sert aux infos complémentaires (distribution) : `slug` du serveur, sinon fabriqué depuis le titre. `plex://watch/video?uri=server://…` lance la lecture directement : ne pas l'utiliser. Lien refusé → simple lancement de Plex. Chaque ouverture est journalisée (`CatapulTV: Ouverture : …`).
+- **Notes** (`MediaItem.ratings`, ligne sous les infos de la vitrine) : `rating`/`ratingImage` (critiques) et `audienceRating`/`audienceRatingImage` (public) des listes Plex, source d'après l'image : `IMDb 7,0` (jaune), `TMDB` (bleu), `🍅 75 %` critiques Rotten Tomatoes, `🍿 76 %` public. Le tableau `Rating` (4 notes, comme la fiche Plex) n'existe que dans la fiche détaillée `/library/metadata/{clé}` : pris s'il est là, pas demandé (une requête de plus par élément).
 - **Indicateurs de visionnage** (`WatchState`) : la nouvelle appli Plex n'a plus le triangle orange ; elle met un carré « Watched » de 40 px (sur affiche de 240 px) collé au coin haut droit des éléments vus, et une barre de progression de 8 px à 7 px des bords. Reproduit à l'échelle (18 dp, coche blanche sur carré noir à 80 %, barre jaune Plex). Aspect exact non vérifié (capture d'écran refusée) : à comparer à l'œil.
 
 ## Performances (2026-12-13, important)
@@ -71,7 +72,7 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 - Notre `HomeButtonService` est **désactivé par chaque réinstallation** (confirmé) ; actuellement seul flar2.homebutton est actif et gère Home.
 
 ## Journal (une ligne par session, la plus récente en haut)
-- 2026-12-14 : étape 4 partie 4 faite : OK ouvre la fiche Plex (films, séries, épisodes, serveur partagé testés), coche « vu » et barre de progression façon Plex. PROCHAINE SESSION : étape 5 (rangée « Applis »).
+- 2026-12-14 : étape 4 partie 4 faite : OK ouvre la fiche Plex (films, séries, épisodes, serveur partagé testés), coche « vu » et barre de progression façon Plex, notes dans la vitrine. PROCHAINE SESSION : étape 5 (rangée « Applis »).
 - 2026-12-13 : performances (600 → ~30 ms par image : version release, accessibilité coupée, fond préparé d'avance), nouvelle mise en page (grand titre à gauche, description en bas à droite), transitions directionnelles, images plus nettes. Validé sur la télé. PROCHAINE SESSION : étape 4 partie 4 (coche « déjà vu », OK ouvre la fiche Plex).
 - 2026-12-13 : étape 4 parties 1-3 faites et validées sur la télé (connexion Plex, écran « Mes rangées », fond aux couleurs de l'image, logo du titre, Retour). PROCHAINE SESSION : étape 4 partie 4 (coche « déjà vu », OK ouvre la fiche Plex).
 - 2026-12-13 : étape 3 faite (météo Environnement Canada, réseau, réglages, heure 24 h, angles droits partout). PROCHAINE SESSION : étape 4 (Plex).
