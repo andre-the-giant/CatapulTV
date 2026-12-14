@@ -1,6 +1,7 @@
 package com.catapultv.data.plex
 
 import com.catapultv.data.MediaItem
+import com.catapultv.data.WatchState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -11,6 +12,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.text.Normalizer
 
 /** Jeton refusé par Plex (révoqué ou expiré) : il faut se reconnecter. */
 class PlexAuthException : IOException("Jeton Plex refusé")
@@ -161,9 +163,14 @@ class PlexApi(private val clientId: String) {
             m.optString("contentRating").ifBlank { null }?.let(::add)
         }.joinToString(" · ")
 
-        val watched = when (type) {
-            "show", "season" -> m.optInt("leafCount") > 0 && m.optInt("viewedLeafCount") >= m.optInt("leafCount")
-            else -> m.optInt("viewCount") > 0
+        val watch = when (type) {
+            "show", "season" -> WatchState(watched = m.optInt("leafCount") > 0 && m.optInt("viewedLeafCount") >= m.optInt("leafCount"))
+            else -> {
+                val duration = m.optLong("duration")
+                val offset = m.optLong("viewOffset")
+                val progress = if (duration > 0 && offset > 0) (offset.toFloat() / duration).coerceIn(0f, 1f) else 0f
+                WatchState(watched = m.optInt("viewCount") > 0 && progress == 0f, progress = progress)
+            }
         }
         val poster = if (episode) m.optString("grandparentThumb").ifBlank { m.optString("parentThumb") } else m.optString("thumb")
         val art = m.optString("art").ifBlank { m.optString("grandparentArt") }
@@ -178,8 +185,37 @@ class PlexApi(private val clientId: String) {
             posterUrl = imageUrl(conn, poster, 300, 450),
             backdropUrl = imageUrl(conn, art, 1280, 720),
             logoUrl = imageUrl(conn, logo, 1000, 400, png = true), // affiché jusqu'à 920 × 300 px
-            watched = watched,
+            watch = watch,
+            openUri = detailsUri(conn.serverId, m),
         )
+    }
+
+    /**
+     * Lien qui ouvre la fiche dans l'appli Plex Android TV (ses routes internes, trouvées dans l'appli).
+     * Le slug sert à Plex pour les infos complémentaires (distribution…) : il doit correspondre au titre.
+     * (plex://watch/video?uri=server://… lance directement la lecture : pas ce qu'on veut.)
+     */
+    private fun detailsUri(serverId: String, m: JSONObject): String? {
+        val key = m.optString("ratingKey").ifBlank { return null }
+        val base = "plex://libraries/$serverId"
+        return when (m.optString("type")) {
+            "movie" -> "$base/movie/${slug(m, "")}/$key"
+            "show" -> "$base/show/${slug(m, "")}/$key"
+            "episode" -> "$base/show/${slug(m, "grandparent")}/${m.optString("grandparentRatingKey")}" +
+                "/s/${m.optInt("parentIndex")}/${m.optString("parentRatingKey")}/e/${m.optInt("index")}/$key"
+            else -> null
+        }
+    }
+
+    /** Slug fourni par le serveur, sinon fabriqué à partir du titre (« Red One » → « red-one »). */
+    private fun slug(m: JSONObject, prefix: String): String {
+        val field = if (prefix.isEmpty()) "slug" else "${prefix}Slug"
+        val title = if (prefix.isEmpty()) "title" else "${prefix}Title"
+        return m.optString(field).ifBlank {
+            Normalizer.normalize(m.optString(title), Normalizer.Form.NFD)
+                .replace(Regex("\\p{M}+"), "").lowercase()
+                .replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "item" }
+        }
     }
 
     /** Image redimensionnée par le serveur (moins lourde à charger, surtout par le relais). */

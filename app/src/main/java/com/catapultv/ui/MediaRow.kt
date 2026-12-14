@@ -2,7 +2,17 @@ package com.catapultv.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import android.content.Context
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
+import android.util.Log
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import com.catapultv.data.WatchState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -140,7 +150,7 @@ fun MediaRow(
                 itemsIndexed(state.items, key = { _, it -> it.id }) { index, item ->
                     PosterCard(
                         item = item,
-                        onClick = { launchApp(context, row.appPackage) },
+                        onClick = { openItem(context, item, row.appPackage) },
                         onFocused = {
                             focusedIndex = index
                             onRowFocused()
@@ -186,6 +196,32 @@ private fun PosterCard(item: MediaItem, onClick: () -> Unit, onFocused: () -> Un
                     contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
                 )
             }
+            item.watch?.let { WatchBadge(it) }
+        }
+    }
+}
+
+private val PlexYellow = Color(0xFFE5A00D)
+
+/**
+ * Indicateurs de visionnage aux proportions de l'appli Plex (affiche de 240 px) :
+ * carré « vu » de 40 px collé au coin haut droit ; barre de progression de 8 px, à 7 px des bords.
+ */
+@Composable
+private fun BoxScope.WatchBadge(watch: WatchState) {
+    when {
+        watch.progress > 0f -> Box(
+            Modifier.align(Alignment.BottomCenter).padding(horizontal = 3.dp, vertical = 3.dp)
+                .fillMaxWidth().height(4.dp).background(Color(0xB3000000)).padding(1.dp)
+        ) {
+            Box(Modifier.fillMaxWidth(watch.progress).fillMaxHeight().background(PlexYellow))
+        }
+        watch.watched -> Canvas(Modifier.align(Alignment.TopEnd).size(18.dp).background(Color(0xCC000000))) {
+            val w = size.width
+            drawPath(
+                Path().apply { moveTo(w * 0.26f, w * 0.52f); lineTo(w * 0.43f, w * 0.69f); lineTo(w * 0.75f, w * 0.33f) },
+                Color.White, style = Stroke(width = w * 0.11f),
+            )
         }
     }
 }
@@ -255,6 +291,21 @@ private fun loadBanner(context: Context, packageName: String): AppBanner? = runC
     val height = 240 // assez de pixels pour la hauteur du logo
     AppBanner(drawable.toBitmap((height * w.toFloat() / h).toInt(), height).asImageBitmap(), w.toFloat() / h)
 }.getOrNull()
+
+/** Ouvre la fiche de l'élément dans l'appli de la rangée ; à défaut, lance simplement l'appli. */
+fun openItem(context: Context, item: MediaItem, packageName: String) {
+    val uri = item.openUri ?: return launchApp(context, packageName)
+    Log.i("CatapulTV", "Ouverture : $uri")
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri))
+        .setPackage(packageName)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        context.startActivity(intent)
+    } catch (e: ActivityNotFoundException) {
+        Log.w("CatapulTV", "Lien refusé, lancement simple de $packageName", e)
+        launchApp(context, packageName)
+    }
+}
 
 fun launchApp(context: Context, packageName: String) {
     val pm = context.packageManager

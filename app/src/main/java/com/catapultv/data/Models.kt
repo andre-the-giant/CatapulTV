@@ -13,7 +13,14 @@ data class MediaItem(
     val posterUrl: String? = null,        // affiche (portrait)
     val backdropUrl: String? = null,      // image de fond plein écran
     val logoUrl: String? = null,          // logo du titre (PNG transparent), affiché à la place du titre écrit
-    val watched: Boolean = false,         // « déjà vu », quand la source le dit
+    val watch: WatchState? = null,        // état de visionnage, quand la source le connaît (Plex)
+    val openUri: String? = null,          // lien qui ouvre la fiche dans l'appli de la rangée
+)
+
+/** État de visionnage, affiché comme dans l'appli Plex : coche si vu, barre de progression si commencé. */
+data class WatchState(
+    val watched: Boolean,
+    val progress: Float = 0f,  // 0..1, film ou épisode commencé
 )
 
 /** Fournit les éléments d'une rangée page par page (Plex, YouTube… ou factice). */

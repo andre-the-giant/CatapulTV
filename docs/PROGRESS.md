@@ -31,7 +31,7 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 | 1 | Squelette : projet Kotlin/Compose for TV, appli HOME, fond plein écran + vitrine + rangées avec données factices, barre du haut (heure/date) | ✅ fait (+ retours : rangée calée en haut, dégradés, pagination factice) |
 | 2 | Touche Home via service d'accessibilité (sans toucher au paquet Google TV) | ✅ fait (amélioration possible : intercepter la touche, voir plus bas) |
 | 3 | Barre du haut complète : météo du jour + 5 jours (Environnement Canada, Kingston), réseau, réglages | ✅ fait |
-| 4 | Plex : connexion au compte (code PIN plex.tv/link), rangées films / séries / en cours, serveur de l'ami, vitrine avec image et détails, OK ouvre la fiche dans Plex | parties 1-3 faites (connexion, rangées choisies, visuel) ; partie 4 à faire |
+| 4 | Plex : connexion au compte (code PIN plex.tv/link), rangées films / séries / en cours, serveur de l'ami, vitrine avec image et détails, OK ouvre la fiche dans Plex | ✅ fait (coche « vu » à valider à l'œil) |
 | 5 | Rangée « Applis » : tuiles d'applis ajoutables (Netflix, Prime…) | à faire |
 | 6 | Réglages : ajouter/retirer/réordonner les rangées, choisir la source | à faire (écran « Mes rangées » déjà fait pour Plex) |
 | 7 | YouTube : connexion Google, abonnements, playlists, tendances Canada, OK ouvre la vidéo | à faire |
@@ -48,7 +48,7 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 - Météo : `WeatherRepository.load(cityId)`, page ville `on-69` par défaut, rechargée toutes les 30 min (nouvel essai au bout de 5 min en cas d'échec). Emoji selon le code d'icône. Mention « Données Environnement Canada - [ville] ». La ville sera réglable plus tard (étape 6) : il suffira de passer un autre `cityId` à `TopBar`.
 - Boutons réseau (OK ouvre les réglages Wi-Fi) et réglages (OK ouvre les réglages Android en attendant l'étape 6). Depuis la première rangée, flèche haut va aux boutons.
 
-## Étape 4, Plex (parties 1-3 faites, partie 4 à faire)
+## Étape 4, Plex (faite)
 - Rangée Plex = **serveur + bibliothèque + contenu** (ajouts récents / en cours / tout). Serveurs : Alienology (le sien), Fatflix et BRAD (partagés ; BRAD ne répond que par le relais Plex, lent).
 - Connexion : PIN `POST plex.tv/api/v2/pins?strong=false`, interrogé toutes les 2 s ; carte « code à saisir sur plex.tv/link » tant que non connecté. Jeton + rangées dans `PlexStore` (préférences privées, clé `row_specs`).
 - Serveurs : `GET plex.tv/api/v2/resources` ; serveur partagé = son propre `accessToken`. Adresse : https local > public > relais, `/identity` testé en parallèle (10 s, pour le relais), une seule fois par serveur. Pas de http (Android le bloque).
@@ -60,6 +60,8 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 - Dépendances ajoutées : Coil 3.6.3 (3.7.0 exige le SDK 37.1), Palette 1.1.0.
 - `RowState` : une erreur ne marque pas la fin ; rangée vide ou en erreur masquée (`isHidden`).
 - Tailles demandées au serveur : affiches 300×450, fonds 1280×720, logos 1000×400 (PNG).
+- **OK ouvre la fiche** (`MediaItem.openUri`, `openItem` dans MediaRow) avec les routes internes de l'appli Plex (trouvées dans son bundle JS, testées) : film `plex://libraries/{serveur}/movie/{slug}/{ratingKey}`, série `.../show/{slug}/{ratingKey}`, épisode `.../show/{slug}/{showKey}/s/{saison}/{seasonKey}/e/{n}/{ratingKey}` (c'est la clé de l'épisode qui compte). Le slug sert aux infos complémentaires (distribution) : `slug` du serveur, sinon fabriqué depuis le titre. `plex://watch/video?uri=server://…` lance la lecture directement : ne pas l'utiliser. Lien refusé → simple lancement de Plex. Chaque ouverture est journalisée (`CatapulTV: Ouverture : …`).
+- **Indicateurs de visionnage** (`WatchState`) : la nouvelle appli Plex n'a plus le triangle orange ; elle met un carré « Watched » de 40 px (sur affiche de 240 px) collé au coin haut droit des éléments vus, et une barre de progression de 8 px à 7 px des bords. Reproduit à l'échelle (18 dp, coche blanche sur carré noir à 80 %, barre jaune Plex). Aspect exact non vérifié (capture d'écran refusée) : à comparer à l'œil.
 
 ## Performances (2026-12-13, important)
 - Mesuré : 600 ms par image au départ → **~30 ms** (5-9 % d'images en retard). Causes trouvées, dans l'ordre :
@@ -67,9 +69,9 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
   2. Accessibilité : un service d'accessibilité est actif (flar2, touche Home) → Compose recalcule tout l'arbre d'accessibilité à chaque mouvement (~40 % du fil principal). `MainActivity` met `clearAndSetSemantics {}` à la racine en release (gardé en debug pour uiautomator).
   3. Puce graphique (Mali, faible) : calques hors écran + dégradés plein écran redessinés à chaque image. Règle : **pas de `CompositingStrategy.Offscreen` ni de masque `BlendMode.DstIn` animé ; pas de dégradé plein écran animé.** Le fond est préparé d'avance hors affichage (`Backdrop.kt` : dégradé 1920×1080 + image fondue, en bitmaps HARDWARE) ; les bords en dégradé des rangées redessinent le fond par-dessus (`drawBackdropEdges`, BitmapShader + ComposeShader) au lieu d'un calque ; la rangée suivante est atténuée avec `CompositingStrategy.ModulateAlpha`.
 - Notre `HomeButtonService` est **désactivé par chaque réinstallation** (confirmé) ; actuellement seul flar2.homebutton est actif et gère Home.
-- **Partie 4 (prochaine session)** : coche « déjà vu » sur les affiches (`MediaItem.watched` déjà rempli), OK sur une affiche ouvre la fiche dans Plex (lien `plex://` à tester, sinon ouvrir l'appli). Le logo du titre est déjà fait.
 
 ## Journal (une ligne par session, la plus récente en haut)
+- 2026-12-14 : étape 4 partie 4 faite : OK ouvre la fiche Plex (films, séries, épisodes, serveur partagé testés), coche « vu » et barre de progression façon Plex. PROCHAINE SESSION : étape 5 (rangée « Applis »).
 - 2026-12-13 : performances (600 → ~30 ms par image : version release, accessibilité coupée, fond préparé d'avance), nouvelle mise en page (grand titre à gauche, description en bas à droite), transitions directionnelles, images plus nettes. Validé sur la télé. PROCHAINE SESSION : étape 4 partie 4 (coche « déjà vu », OK ouvre la fiche Plex).
 - 2026-12-13 : étape 4 parties 1-3 faites et validées sur la télé (connexion Plex, écran « Mes rangées », fond aux couleurs de l'image, logo du titre, Retour). PROCHAINE SESSION : étape 4 partie 4 (coche « déjà vu », OK ouvre la fiche Plex).
 - 2026-12-13 : étape 3 faite (météo Environnement Canada, réseau, réglages, heure 24 h, angles droits partout). PROCHAINE SESSION : étape 4 (Plex).
