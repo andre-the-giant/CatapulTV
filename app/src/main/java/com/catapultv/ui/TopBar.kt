@@ -3,7 +3,10 @@ package com.catapultv.ui
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,7 +30,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Border
+import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.IconButton
+import androidx.tv.material3.Surface
 import androidx.compose.ui.focus.focusProperties
 import androidx.tv.material3.IconButtonDefaults
 import androidx.tv.material3.LocalContentColor
@@ -48,17 +54,20 @@ private const val RETRY_MS = 5 * 60_000L
 
 /**
  * Barre du haut : météo du jour et 5 jours à gauche ; réseau, réglages, heure et date à droite.
- * [cityId] : page ville d'Environnement Canada (réglable plus tard).
+ * [cityId] : page ville d'Environnement Canada ; null = aucune ville choisie, pas de météo.
  */
 @Composable
 fun TopBar(
     modifier: Modifier = Modifier,
-    cityId: String = WeatherRepository.KINGSTON,
+    cityId: String?,
     buttonsFocusable: Boolean = true, // faux quand la barre est estompée : « haut » ne doit pas y aller
     onSettings: () -> Unit = {},      // OK sur ⚙ : réglages de CatapulTV
+    onWeather: () -> Unit = {},       // OK sur la météo : page Météo
 ) {
     val context = LocalContext.current
     val weather by produceState<Weather?>(null, cityId) {
+        value = null
+        if (cityId == null) return@produceState
         while (true) {
             val result = runCatching { WeatherRepository.load(cityId) }
             result.onSuccess { value = it }
@@ -69,7 +78,7 @@ fun TopBar(
     val network by networkFlow.collectAsState(NetworkKind.WIFI)
 
     Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-        WeatherPanel(weather)
+        if (cityId != null) WeatherPanel(weather, buttonsFocusable, onWeather)
         Spacer(Modifier.weight(1f))
         Row(verticalAlignment = Alignment.CenterVertically) {
             BarButton(buttonsFocusable, onClick = { context.openSettings(Settings.ACTION_WIFI_SETTINGS) }) {
@@ -90,16 +99,35 @@ fun TopBar(
     }
 }
 
+/** Météo de la barre du haut : sélectionnable (contour clair), OK ouvre la page Météo. */
 @Composable
-private fun WeatherPanel(weather: Weather?) {
+private fun WeatherPanel(weather: Weather?, focusable: Boolean, onClick: () -> Unit) {
     Column {
-        Row(
-            modifier = Modifier.background(PillColor, PillShape).padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Surface(
+            onClick = onClick,
+            modifier = Modifier.focusProperties { canFocus = focusable && weather != null },
+            shape = ClickableSurfaceDefaults.shape(PillShape),
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = PillColor, focusedContainerColor = Color.Black.copy(alpha = 0.7f),
+                pressedContainerColor = Color.Black.copy(alpha = 0.7f),
+            ),
+            border = ClickableSurfaceDefaults.border(
+                focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = PillShape),
+            ),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
         ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
             if (weather == null) {
                 Text("Météo…", fontSize = 16.sp, color = TextSecondary)
                 return@Row
+            }
+            // Alerte en cours (neige, tempête…) : petit carré rouge avec « ! ».
+            if (weather.alerts.isNotEmpty()) {
+                AlertMark()
+                Spacer(Modifier.width(8.dp))
             }
             // Maintenant : grande icône, température, condition en petit dessous.
             val now = weather.now
@@ -126,6 +154,7 @@ private fun WeatherPanel(weather: Weather?) {
                     }
                 }
             }
+          }
         }
         Spacer(Modifier.height(3.dp))
         Text(
@@ -136,7 +165,18 @@ private fun WeatherPanel(weather: Weather?) {
     }
 }
 
-private fun Int?.degrees() = this?.let { "$it°" } ?: "–"
+internal fun Int?.degrees() = this?.let { "$it°" } ?: "–"
+
+/** Rouge des alertes météo. */
+internal val AlertRed = Color(0xFFE53935)
+
+/** Signe d'alerte météo : carré rouge (pas d'arrondi), point d'exclamation blanc. */
+@Composable
+internal fun AlertMark(size: androidx.compose.ui.unit.Dp = 18.dp) {
+    Box(Modifier.size(size).background(AlertRed), contentAlignment = Alignment.Center) {
+        Text("!", fontSize = (size.value * 0.75f).sp, fontWeight = FontWeight.Bold, color = Color.White)
+    }
+}
 
 @Composable
 private fun BarButton(

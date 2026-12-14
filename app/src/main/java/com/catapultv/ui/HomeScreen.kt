@@ -50,6 +50,8 @@ import coil3.request.ImageRequest
 import com.catapultv.data.CityStore
 import com.catapultv.data.HomeRows
 import com.catapultv.data.MediaItem
+import com.catapultv.data.OnboardingState
+import com.catapultv.data.RowState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -61,8 +63,8 @@ private val RowHeight = 190.dp
 /** Zone des rangées, en bas de l'écran : une rangée complète + juste le haut de la suivante. */
 private val RowsAreaHeight = RowHeight + 28.dp
 
-/** Page des réglages affichée à la place de l'accueil. */
-private enum class SettingsPage { NONE, MAIN, CITY }
+/** Page affichée à la place de l'accueil : réglages, ville de la météo, page Météo. */
+private enum class SettingsPage { NONE, MAIN, CITY, WEATHER }
 
 /** La colonne des rangées ne défile jamais toute seule vers l'élément sélectionné : c'est nous qui la calons. */
 private val NoAutoScroll = object : BringIntoViewSpec {
@@ -82,22 +84,32 @@ fun HomeScreen() {
     // Portée qui survit à l'écran « Mes rangées » (déclarée avant le retour anticipé ci-dessous).
     val scope = rememberCoroutineScope()
     val cityStore = remember { CityStore(context) }
+    val onboarding = remember { OnboardingState(context) }
     // Réglages ouverts (OK sur ⚙), et la sous-page « Ville de la météo ».
     var settings by remember { mutableStateOf(SettingsPage.NONE) }
-    var youtubeLoginJob by remember { mutableStateOf<Job?>(null) }
+    var actionJob by remember { mutableStateOf<Job?>(null) } // connexion en cours : Retour l'annule
+    val launchAction = { action: suspend () -> Unit -> actionJob = scope.launch { action() } }
     var settingsEntry by remember { mutableIntStateOf(0) } // dernière entrée sélectionnée dans les réglages
-    // Écrans de réglage à la place de l'accueil (choix des rangées à la première connexion Plex, etc.).
+    // Écrans de réglage à la place de l'accueil (choix des rangées, des applis, connexions).
     homeRows.editor?.let { RowsEditorScreen(it); return }
     homeRows.appsEditor?.let { AppsEditorScreen(it); return }
-    // Retour pendant la connexion YouTube : on revient aux réglages.
-    homeRows.youtubeLogin?.let {
-        YouTubeLoginScreen(it, onCancel = { youtubeLoginJob?.cancel(); settings = SettingsPage.MAIN })
+    // Retour pendant une connexion : on revient à l'écran d'où l'on vient (accueil guidé ou réglages).
+    val cancelLogin = {
+        actionJob?.cancel()
+        if (!onboarding.active) settings = SettingsPage.MAIN
+    }
+    homeRows.plexLogin?.let { DeviceLoginScreen("Connexion à Plex", it, PlexLoginHint, cancelLogin); return }
+    homeRows.youtubeLogin?.let { DeviceLoginScreen("Connexion à YouTube", it, YouTubeLoginHint, cancelLogin); return }
+    // Premier lancement : accueil guidé à la place de l'accueil.
+    if (onboarding.active) {
+        OnboardingScreen(onboarding, homeRows, cityStore, launchAction)
         return
     }
     when (settings) {
         SettingsPage.MAIN -> {
             SettingsScreen(
                 plexConnected = homeRows.plexConnected,
+                canEditRows = homeRows.canEditRows,
                 youtube = homeRows.youtube,
                 cityId = cityStore.cityId,
                 focusedEntry = settingsEntry,
@@ -105,9 +117,12 @@ fun HomeScreen() {
                 // Une fois le choix fait, l'accueil est refait : on y revient directement.
                 onApps = { settings = SettingsPage.NONE; scope.launch { homeRows.editApps() } },
                 onRows = { settings = SettingsPage.NONE; scope.launch { homeRows.editRows() } },
-                onYouTubeLogin = { settings = SettingsPage.NONE; youtubeLoginJob = scope.launch { homeRows.loginYouTube() } },
+                onPlexLogin = { settings = SettingsPage.NONE; launchAction { homeRows.loginPlex() } },
+                onPlexLogout = { homeRows.logoutPlex() },
+                onYouTubeLogin = { settings = SettingsPage.NONE; launchAction { homeRows.loginYouTube() } },
                 onYouTubeLogout = { homeRows.logoutYouTube() },
                 onCity = { settings = SettingsPage.CITY },
+                onOnboarding = { settings = SettingsPage.NONE; onboarding.restart() },
                 onClose = { settings = SettingsPage.NONE },
             )
             return
@@ -120,16 +135,29 @@ fun HomeScreen() {
             )
             return
         }
+        SettingsPage.WEATHER -> {
+            val cityId = cityStore.cityId
+            if (cityId != null) {
+                WeatherScreen(cityId, onClose = { settings = SettingsPage.NONE })
+                return
+            }
+            settings = SettingsPage.NONE
+        }
         SettingsPage.NONE -> Unit
     }
     val rowStates = homeRows.rows
     // Les rangées vides (source vide ou en erreur) sont masquées.
     val visibleRows = rowStates.filterNot { it.isHidden }
     var focusedItem by remember { mutableStateOf<MediaItem?>(null) }
-    var focusedRow by remember { mutableIntStateOf(0) }
+    // Rangée sélectionnée, retenue elle-même (pas sa place) : si une rangée au-dessus disparaît (vide, en erreur),
+    // sa place change et l'accueil se recale dessus.
+    var focusedRowState by remember { mutableStateOf<RowState?>(null) }
+    val focusedRow = visibleRows.indexOf(focusedRowState).coerceAtLeast(0)
     val listState = rememberLazyListState()
-    // Une cible de focus par rangée : sa première affiche (pour le focus initial et pour « haut »).
+    // Une cible de focus par rangée : sa première affiche (pour le focus initial et pour « haut »),
+    // et le logo de l'appli (seul élément sélectionnable tant que la rangée charge).
     val entryFocus = remember(rowStates) { rowStates.associateWith { FocusRequester() } }
+    val logoFocus = remember(rowStates) { rowStates.associateWith { FocusRequester() } }
     val backdrop = rememberBackdropState()
     // Sens du dernier déplacement, pour les transitions : +1 droite, -1 gauche, 0 changement de rangée.
     var direction by remember { mutableIntStateOf(0) }
@@ -140,7 +168,7 @@ fun HomeScreen() {
     // lesquelles sont vides), puis focus sur la première affiche de la première rangée visible.
     LaunchedEffect(rowStates) {
         focusedItem = null
-        focusedRow = 0
+        focusedRowState = null
         lastFocus = -1 to -1
         listState.scrollToItem(0)
         // (Rangées déjà chargées, au retour des réglages : on ne redemande pas de page.)
@@ -158,7 +186,19 @@ fun HomeScreen() {
         }
     }
     // La rangée sélectionnée reste toujours calée en haut de la zone.
-    LaunchedEffect(focusedRow) { listState.animateScrollToItem(focusedRow) }
+    LaunchedEffect(focusedRow) {
+        listState.animateScrollToItem(focusedRow)
+        // Filet de sécurité : si une rangée change de hauteur ou disparaît et décale la sélection hors de sa place
+        // (voire sous le bas de l'écran), on la recale dès que plus rien ne défile.
+        snapshotFlow {
+            Triple(listState.isScrollInProgress, listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+        }.collect { (scrolling, first, offset) ->
+            val misplaced = first != focusedRow || offset != 0
+            // Tout en bas, la dernière rangée ne peut pas toujours monter jusqu'en haut : on ne force pas.
+            val reachable = first > focusedRow || listState.canScrollForward
+            if (!scrolling && misplaced && reachable) listState.animateScrollToItem(focusedRow)
+        }
+    }
 
     val topBarAlpha by animateFloatAsState(if (focusedRow == 0) 1f else 0f, tween(300), label = "topbar")
 
@@ -172,6 +212,7 @@ fun HomeScreen() {
             TopBar(Modifier.padding(horizontal = Safe.horizontal).alpha(topBarAlpha), buttonsFocusable = focusedRow == 0,
                 cityId = cityStore.cityId,
                 onSettings = { settingsEntry = 0; settings = SettingsPage.MAIN },
+                onWeather = { settings = SettingsPage.WEATHER },
             )
             Hero(
                 item = focusedItem,
@@ -199,7 +240,11 @@ fun HomeScreen() {
                                 listState.scrollToItem(targetIndex)
                                 repeat(30) {
                                     withFrameNanos { }
-                                    if (runCatching { entryFocus[target]?.requestFocus() == true }.getOrDefault(false)) return@launch
+                                    // Première affiche ; si la rangée charge encore (pas d'affiche), son logo.
+                                    val focused = listOfNotNull(entryFocus[target], logoFocus[target]).any {
+                                        runCatching { it.requestFocus() }.getOrDefault(false)
+                                    }
+                                    if (focused) return@launch
                                 }
                             }
                             true
@@ -220,8 +265,9 @@ fun HomeScreen() {
                                 focusedItem = item
                                 prefetchAround(context, state.items, i, direction)
                             },
-                            onRowFocused = { focusedRow = index },
+                            onRowFocused = { focusedRowState = state },
                             firstItemFocusRequester = entryFocus[state],
+                            logoFocusRequester = logoFocus[state],
                         )
                     }
                 }

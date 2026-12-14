@@ -56,6 +56,7 @@ data class YouTubeCatalog(val note: String?, val options: List<RowSpec.YouTube>)
  */
 class RowsEditorState(
     val plexCatalog: List<PlexLibraries>,
+    val plexNote: String?, // pourquoi Plex ne propose rien (compte non connecté), ou null
     val youtube: YouTubeCatalog,
     initial: List<RowSpec>,
     private val onDone: (List<RowSpec>) -> Unit,
@@ -72,12 +73,16 @@ class AppsEditorState(
     fun finish() = onDone(selected.map { it.packageName })
 }
 
-/** Écran de connexion YouTube : le code à saisir sur [url], ou un message d'attente / d'erreur. */
-data class YouTubeLogin(val code: String?, val url: String, val message: String)
+/** Écran de connexion (Plex, YouTube) : le code à saisir sur [url], ou un message d'attente / d'erreur. */
+data class DeviceLogin(val code: String?, val url: String, val message: String)
+
+/** Issue d'une tentative de connexion à Plex avec un jeton. */
+private enum class PlexConnect { OK, REVOKED, UNREACHABLE }
 
 /**
- * Construit les rangées de l'accueil : connexion à Plex si besoin (carte avec le code),
- * puis la rangée « Applis », puis une rangée par définition enregistrée (Plex, YouTube).
+ * Construit les rangées de l'accueil : la rangée « Applis », puis une rangée par définition enregistrée
+ * (Plex, YouTube). Plex est facultatif : sans compte connecté, ses rangées sont simplement absentes ;
+ * on le connecte depuis l'accueil guidé ou Réglages > Compte Plex.
  */
 class HomeRows(context: Context) {
     private val context = context.applicationContext
@@ -101,14 +106,21 @@ class HomeRows(context: Context) {
         private set
 
     /** Écran de connexion YouTube à afficher à la place de l'accueil, ou null. */
-    var youtubeLogin by mutableStateOf<YouTubeLogin?>(null)
+    var youtubeLogin by mutableStateOf<DeviceLogin?>(null)
+        private set
+
+    /** Écran de connexion Plex à afficher à la place de l'accueil, ou null. */
+    var plexLogin by mutableStateOf<DeviceLogin?>(null)
         private set
 
     /** Session Plex en cours (une fois connecté). Les réglages des rangées l'attendent. */
     private var session by mutableStateOf<PlexSession?>(null)
 
-    /** Connecté à Plex : « Rangées de l'accueil » est disponible dans les réglages. */
+    /** Connecté à Plex. */
     val plexConnected: Boolean get() = session != null
+
+    /** Un compte Plex ou YouTube est connecté : « Rangées de l'accueil » est disponible dans les réglages. */
+    val canEditRows: Boolean get() = session != null || youtube.connected
 
     /** Rangées des sources (Plex, YouTube), dans l'ordre choisi. */
     private var mediaRows: List<HomeRow> = emptyList()
@@ -116,36 +128,84 @@ class HomeRows(context: Context) {
     /** Carte de message Plex (code de connexion, injoignable, chargement) : passe avant les applis, pour être vue. */
     private var messageRow: HomeRow? = null
 
+    /**
+     * Au lancement : sans compte Plex, l'accueil s'affiche tout de suite. Avec un compte, on attend d'être
+     * connecté (pour ne pas refaire l'accueil sous les yeux) ; Plex injoignable : carte de message, nouvel essai.
+     */
     suspend fun run() {
         while (true) {
-            val token = plexStore.token ?: login()
-            val session = PlexSession(api, token)
-            try {
-                session.servers() // vérifie le jeton et la connexion à plex.tv
-                this.session = session
-                // Rangées enregistrées ; sinon les anciennes rangées Plex (avant YouTube) ; sinon on les fait choisir.
-                val specs = rowsStore.specs
-                    ?: plexStore.rows?.map { RowSpec.Plex(it) }
-                    ?: chooseRows(emptyList())
-                rowsStore.specs = specs
-                showRows(specs)
-                return
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: PlexAuthException) {
-                plexStore.token = null // jeton révoqué : on redemande un code
-            } catch (e: Exception) {
-                Log.w(TAG, "Plex : ${e.message}")
-                showMessage("Plex injoignable", "Nouvel essai dans une minute.")
-                delay(RETRY_MS)
+            val token = plexStore.token ?: break
+            when (connectPlex(token)) {
+                PlexConnect.OK -> break
+                PlexConnect.REVOKED -> { plexStore.token = null; break } // à reconnecter dans les réglages
+                PlexConnect.UNREACHABLE -> {
+                    showMessage("Plex injoignable", "Nouvel essai dans une minute.")
+                    delay(RETRY_MS)
+                }
             }
         }
+        // Rangées enregistrées ; sinon les anciennes rangées Plex (avant YouTube).
+        val specs = savedSpecs()
+        if (rowsStore.specs == null && specs.isNotEmpty()) rowsStore.specs = specs
+        showRows(specs)
+    }
+
+    private fun savedSpecs(): List<RowSpec> =
+        rowsStore.specs ?: plexStore.rows?.map { RowSpec.Plex(it) } ?: emptyList()
+
+    /** Vérifie le jeton et la connexion à plex.tv ; si tout va bien, la session est prête. */
+    private suspend fun connectPlex(token: String): PlexConnect {
+        val candidate = PlexSession(api, token)
+        return try {
+            candidate.servers()
+            session = candidate
+            PlexConnect.OK
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: PlexAuthException) {
+            PlexConnect.REVOKED
+        } catch (e: Exception) {
+            Log.w(TAG, "Plex : ${e.message}")
+            PlexConnect.UNREACHABLE
+        }
+    }
+
+    /**
+     * Connexion du compte Plex (accueil guidé, Réglages) : code à saisir sur plex.tv/link, renouvelé s'il expire.
+     * Une fois connecté, ouvre « Rangées de l'accueil ». Annuler la coroutine (Retour) ferme l'écran.
+     */
+    suspend fun loginPlex() {
+        if (plexLogin != null || session != null) return
+        try {
+            while (true) {
+                val token = plexStore.token ?: awaitPlexPin()
+                plexStore.token = token
+                when (connectPlex(token)) {
+                    PlexConnect.OK -> break
+                    PlexConnect.REVOKED -> plexStore.token = null
+                    PlexConnect.UNREACHABLE -> {
+                        plexLogin = DeviceLogin(null, "", "Plex injoignable. Nouvel essai dans une minute.")
+                        delay(RETRY_MS)
+                    }
+                }
+            }
+        } finally {
+            plexLogin = null
+        }
+        editRows()
+    }
+
+    /** Déconnecte Plex (Réglages) : ses rangées disparaissent de l'accueil, mais restent enregistrées. */
+    fun logoutPlex() {
+        plexStore.token = null
+        session = null
+        showRows(savedSpecs())
     }
 
     /** Rouvre « Rangées de l'accueil » avec les rangées actuelles (Réglages). */
     suspend fun editRows() {
-        if (session == null || editor != null || appsEditor != null) return
-        val specs = chooseRows(rowsStore.specs ?: emptyList())
+        if (!canEditRows || editor != null || appsEditor != null) return
+        val specs = chooseRows(savedSpecs())
         rowsStore.specs = specs
         showRows(specs)
     }
@@ -175,18 +235,18 @@ class HomeRows(context: Context) {
         if (!youtube.configured || youtubeLogin != null) return
         try {
             while (true) {
-                youtubeLogin = YouTubeLogin(null, "", "Demande d'un code à Google…")
+                youtubeLogin = DeviceLogin(null, "", "Demande d'un code à Google…")
                 val code = try {
                     youtube.createDeviceCode()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     Log.w(TAG, "YouTube, code : ${e.message}")
-                    youtubeLogin = YouTubeLogin(null, "", "Google ne répond pas (${e.message}). Nouvel essai dans 30 secondes.")
+                    youtubeLogin = DeviceLogin(null, "", "Google ne répond pas (${e.message}). Nouvel essai dans 30 secondes.")
                     delay(30_000)
                     continue
                 }
-                youtubeLogin = YouTubeLogin(code.userCode, code.url, "")
+                youtubeLogin = DeviceLogin(code.userCode, code.url, "")
                 if (youtube.awaitLogin(code)) break
             }
         } finally {
@@ -200,7 +260,7 @@ class HomeRows(context: Context) {
     fun logoutYouTube() {
         youtube.disconnect()
         feeds.clear()
-        rowsStore.specs?.let(::showRows)
+        showRows(savedSpecs())
     }
 
     private fun showRows(specs: List<RowSpec>) {
@@ -218,13 +278,13 @@ class HomeRows(context: Context) {
         )
     }
 
-    /** Rangée « Applis » d'abord (sauf pendant un message Plex), puis les rangées des sources. */
+    /** Rangée « Applis » d'abord (sauf pendant un message Plex, qui passe devant), puis les rangées des sources. */
     private fun publish() {
         val installed = context.packageManager.getInstalledPackages(0).map { it.packageName }.toSet()
         val apps = HomeRow(
             "Applis", "Applis", "", AppsSource(context, appsStore.packagesOrDefault(installed)), RowKind.APPS,
         )
-        val ordered = messageRow?.let { listOf(it, apps) } ?: (listOf(apps) + mediaRows)
+        val ordered = listOfNotNull(messageRow, apps) + mediaRows
         rows = ordered.map(::RowState)
     }
 
@@ -237,7 +297,12 @@ class HomeRows(context: Context) {
             plex.await() to yt.await()
         }
         val done = CompletableDeferred<List<RowSpec>>()
-        editor = RowsEditorState(plex, yt, initial) { done.complete(it) }
+        val plexNote = when {
+            session == null -> "Compte non connecté : Réglages > Compte Plex"
+            plex.isEmpty() -> "Aucun serveur trouvé"
+            else -> null
+        }
+        editor = RowsEditorState(plex, plexNote, yt, initial) { done.complete(it) }
         return try { done.await() } finally { editor = null }
     }
 
@@ -256,33 +321,26 @@ class HomeRows(context: Context) {
         return YouTubeCatalog(null, fixed + playlists)
     }
 
-    /** Affiche un code à saisir sur plex.tv/link et attend la connexion. Renvoie le jeton du compte. */
-    private suspend fun login(): String {
+    /** Affiche un code à saisir sur plex.tv/link (écran de connexion) et attend la connexion. Renvoie le jeton. */
+    private suspend fun awaitPlexPin(): String {
         while (true) {
+            plexLogin = DeviceLogin(null, "", "Demande d'un code à Plex…")
             val pin = try {
                 api.createPin()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Code Plex : ${e.message}")
-                showMessage("Plex injoignable", "Impossible d'obtenir un code de connexion. Nouvel essai dans une minute.")
+                plexLogin = DeviceLogin(null, "", "Plex ne répond pas. Nouvel essai dans une minute.")
                 delay(RETRY_MS)
                 continue
             }
-            showMessage(
-                title = pin.code,
-                summary = "Sur un téléphone ou un ordinateur, va sur plex.tv/link et saisis ce code.",
-                meta = "Connexion à Plex",
-                credits = "Le code change toutes les ${pin.expiresInSeconds / 60} minutes.",
-            )
+            plexLogin = DeviceLogin(pin.code, "https://plex.tv/link", "")
             val deadline = System.currentTimeMillis() + pin.expiresInSeconds * 1000L
             while (System.currentTimeMillis() < deadline) {
                 delay(2_000)
                 val token = runCatching { api.pinToken(pin.id) }.getOrNull()
-                if (token != null) {
-                    plexStore.token = token
-                    return token
-                }
+                if (token != null) return token
             }
         }
     }

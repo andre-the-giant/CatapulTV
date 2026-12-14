@@ -1,5 +1,11 @@
 package com.catapultv.ui
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.ExperimentalFoundationApi
 import android.content.Context
 import android.content.ActivityNotFoundException
@@ -104,6 +110,7 @@ fun MediaRow(
     onRowFocused: () -> Unit,
     modifier: Modifier = Modifier,
     firstItemFocusRequester: FocusRequester? = null,
+    logoFocusRequester: FocusRequester? = null, // le logo de l'appli : seul élément sélectionnable pendant le chargement
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -152,7 +159,13 @@ fun MediaRow(
                         caption = row.title.split(" · "),
                         onClick = { launchApp(context, row.appPackage) },
                         onFocused = { focusedIndex = -1; onRowFocused() },
+                        focusRequester = logoFocusRequester,
                     )
+                }
+                // Squelette pendant le chargement : cartes de la taille exacte des vraies, pour que la rangée
+                // ne change pas de hauteur quand les éléments arrivent (sinon la rangée sélectionnée se décale).
+                if (state.isLoading) items(SKELETON_COUNT, key = { "skeleton-$it" }) {
+                    SkeletonCard(row.kind, row.wide)
                 }
                 itemsIndexed(state.items, key = { _, it -> it.id }) { index, item ->
                     val onFocused = {
@@ -170,9 +183,39 @@ fun MediaRow(
                         PosterCard(item, row.wide, onClick = { openItem(context, item, row.appPackage) }, onFocused = onFocused, modifier = focusModifier)
                     }
                 }
+                // Page suivante en route : deux cartes squelette au bout de la rangée.
+                if (state.loading && state.items.isNotEmpty()) items(2, key = { "skeleton-more-$it" }) {
+                    SkeletonCard(row.kind, row.wide)
+                }
             }
         }
     }
+}
+
+private const val SKELETON_COUNT = 7
+
+/**
+ * Carte « squelette » (chargement) : rectangle gris à la taille d'une vraie carte, qui pulse doucement.
+ * Non sélectionnable. Pulsation par l'opacité seule (ModulateAlpha : sans calque, presque gratuit).
+ */
+@Composable
+private fun SkeletonCard(kind: RowKind, wide: Boolean) {
+    val pulse = rememberInfiniteTransition(label = "skeleton")
+    val alpha by pulse.animateFloat(
+        initialValue = 0.05f, targetValue = 0.13f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "skeleton-alpha",
+    )
+    val size = when {
+        kind == RowKind.APPS -> Modifier.size(AppTileWidth, AppTileHeight)
+        wide -> Modifier.size(WideWidth, WideHeight)
+        else -> Modifier.size(PosterWidth, PosterHeight)
+    }
+    Box(
+        size.graphicsLayer {
+            this.alpha = alpha / 0.13f
+            compositingStrategy = CompositingStrategy.ModulateAlpha
+        }.background(Color.White.copy(alpha = 0.13f))
+    )
 }
 
 @Composable
@@ -267,12 +310,13 @@ private fun AppLogoTile(
     caption: List<String>,
     onClick: () -> Unit,
     onFocused: () -> Unit,
+    focusRequester: FocusRequester? = null,
 ) {
     val context = LocalContext.current
     val banner = remember(packageName) { AppArtCache.get(context, packageName) }
     val width = LogoHeight * (banner?.ratio ?: (16f / 9f))
     Column(Modifier.width(width)) {
-        LogoCard(banner, appName, width, onClick, onFocused)
+        LogoCard(banner, appName, width, onClick, onFocused, focusRequester)
         // Infos de la rangée sous le logo : bibliothèque, puis le reste (contenu, serveur) en plus petit.
         Spacer(Modifier.height(10.dp))
         caption.forEachIndexed { i, line ->
@@ -288,11 +332,19 @@ private fun AppLogoTile(
 }
 
 @Composable
-private fun LogoCard(banner: AppArt?, appName: String, width: Dp, onClick: () -> Unit, onFocused: () -> Unit) {
+private fun LogoCard(
+    banner: AppArt?,
+    appName: String,
+    width: Dp,
+    onClick: () -> Unit,
+    onFocused: () -> Unit,
+    focusRequester: FocusRequester?,
+) {
     // Moitié de la hauteur des affiches, largeur selon les proportions du logo : pas de bandes autour.
     Card(
         onClick = onClick,
         modifier = Modifier
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .size(width, LogoHeight)
             .onFocusChanged { if (it.isFocused) onFocused() },
         shape = CardDefaults.shape(CardShape),

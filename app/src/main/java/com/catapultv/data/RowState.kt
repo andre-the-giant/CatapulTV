@@ -20,12 +20,20 @@ class RowState(val row: HomeRow) {
     private var failed by mutableStateOf(false)
     private val mutex = Mutex()
 
+    /** Une page est en cours de chargement : la rangée affiche des cartes « squelette ». */
+    var loading by mutableStateOf(false)
+        private set
+
     /** Rangée sans rien à montrer (source vide ou en erreur) : l'accueil la masque. */
     val isHidden: Boolean get() = items.isEmpty() && (endReached || failed)
+
+    /** Rien encore, mais ça arrive (première page pas encore là, ou en cours). */
+    val isLoading: Boolean get() = items.isEmpty() && !endReached && !failed
 
     suspend fun loadMore() {
         if (endReached || mutex.isLocked) return
         mutex.withLock {
+            loading = true
             try {
                 val page = row.source.loadPage(items.size, PAGE_SIZE)
                 failed = false
@@ -35,6 +43,8 @@ class RowState(val row: HomeRow) {
             } catch (e: Exception) {
                 Log.w("CatapulTV", "Rangée « ${row.title} » : ${e.message}")
                 failed = true
+            } finally {
+                loading = false
             }
         }
     }

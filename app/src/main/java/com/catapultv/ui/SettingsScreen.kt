@@ -4,6 +4,8 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,28 +41,33 @@ import com.catapultv.data.loadCities
 import com.catapultv.data.youtube.YouTubeAccount
 
 /**
- * Réglages de CatapulTV (OK sur ⚙) : applis et rangées de l'accueil, compte YouTube, ville de la météo,
- * réglages de la télé. Retour revient à l'accueil.
+ * Réglages de CatapulTV (OK sur ⚙) : applis et rangées de l'accueil, comptes Plex et YouTube, ville de la météo,
+ * accueil guidé, réglages de la télé. Retour revient à l'accueil.
  */
 @Composable
 fun SettingsScreen(
     plexConnected: Boolean,
+    canEditRows: Boolean,
     youtube: YouTubeAccount,
-    cityId: String,
+    cityId: String?,
     focusedEntry: Int,               // entrée sélectionnée à l'ouverture : celle d'où l'on revient
     onEntryFocused: (Int) -> Unit,
     onApps: () -> Unit,
     onRows: () -> Unit,
+    onPlexLogin: () -> Unit,
+    onPlexLogout: () -> Unit,
     onYouTubeLogin: () -> Unit,
     onYouTubeLogout: () -> Unit,
     onCity: () -> Unit,
+    onOnboarding: () -> Unit,
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
-    val entryFocus = remember { List(5) { FocusRequester() } }
-    val cityName = remember(cityId) { loadCities(context).firstOrNull { it.id == cityId }?.name ?: cityId }
-    var confirmLogout by remember { mutableStateOf(false) }
-    RequestInitialFocus(entryFocus[focusedEntry.coerceIn(0, 4)])
+    val entryFocus = remember { List(ENTRY_COUNT) { FocusRequester() } }
+    val cityName = remember(cityId) { cityId?.let { id -> loadCities(context).firstOrNull { it.id == id }?.name ?: id } }
+    var confirmLogout by remember { mutableStateOf(false) }      // YouTube : deux OK pour déconnecter
+    var confirmPlexLogout by remember { mutableStateOf(false) }  // Plex : pareil
+    RequestInitialFocus(entryFocus[focusedEntry.coerceIn(0, ENTRY_COUNT - 1)])
     // Chaque entrée : sa cible de focus, et on retient qu'elle est sélectionnée.
     fun entry(i: Int) = Modifier.focusRequester(entryFocus[i]).onFocusChanged { if (it.isFocused) onEntryFocused(i) }
     BackHandler(onBack = onClose)
@@ -78,7 +85,11 @@ fun SettingsScreen(
         Text("Retour pour revenir à l'accueil.", fontSize = 14.sp, color = TextSecondary)
         Spacer(Modifier.height(24.dp))
 
-        Column(Modifier.width(600.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // 7 entrées : plus haut que l'écran, la liste défile pour suivre la sélection.
+        Column(
+            Modifier.width(600.dp).verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             SettingsEntry(
                 title = "Applis de l'accueil",
                 description = "Choisir les applis de la première rangée et leur ordre.",
@@ -88,13 +99,30 @@ fun SettingsScreen(
             SettingsEntry(
                 modifier = entry(1),
                 title = "Rangées de l'accueil",
-                description = if (plexConnected) "Ajouter, retirer, réordonner les rangées Plex et YouTube."
-                else "Disponible une fois connecté à Plex.",
-                enabled = plexConnected,
+                description = if (canEditRows) "Ajouter, retirer, réordonner les rangées Plex et YouTube."
+                else "Disponible une fois connecté à Plex ou à YouTube.",
+                enabled = canEditRows,
                 onClick = onRows,
             )
             SettingsEntry(
                 modifier = entry(2),
+                title = "Compte Plex",
+                description = when {
+                    !plexConnected -> "Non connecté. OK pour se connecter avec un code sur plex.tv/link."
+                    confirmPlexLogout -> "OK encore une fois pour déconnecter le compte."
+                    else -> "Connecté. OK pour se déconnecter."
+                },
+                onClick = {
+                    when {
+                        !plexConnected -> onPlexLogin()
+                        confirmPlexLogout -> { confirmPlexLogout = false; onPlexLogout() }
+                        else -> confirmPlexLogout = true
+                    }
+                },
+                onFocusLost = { confirmPlexLogout = false },
+            )
+            SettingsEntry(
+                modifier = entry(3),
                 title = "Compte YouTube",
                 description = when {
                     !youtube.configured -> "Identifiants Google manquants dans la compilation (voir docs/PROGRESS.md, étape 7)."
@@ -113,13 +141,19 @@ fun SettingsScreen(
                 onFocusLost = { confirmLogout = false },
             )
             SettingsEntry(
-                modifier = entry(3),
+                modifier = entry(4),
                 title = "Ville de la météo",
-                description = "$cityName (Environnement Canada).",
+                description = cityName?.let { "$it (Environnement Canada)." } ?: "Aucune : pas de météo dans la barre du haut.",
                 onClick = onCity,
             )
             SettingsEntry(
-                modifier = entry(4),
+                modifier = entry(5),
+                title = "Accueil guidé",
+                description = "Revoir les écrans du premier lancement (touche Home, ville, applis, comptes).",
+                onClick = onOnboarding,
+            )
+            SettingsEntry(
+                modifier = entry(6),
                 title = "Réglages de la télé",
                 description = "Réseau, image, son, applis… (réglages Android).",
                 onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) } },
@@ -127,6 +161,8 @@ fun SettingsScreen(
         }
     }
 }
+
+private const val ENTRY_COUNT = 7
 
 /** Une entrée des réglages : barre d'accent à gauche, titre, description. Blanche quand elle a le focus. */
 @Composable
@@ -141,7 +177,7 @@ private fun SettingsEntry(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth().height(68.dp).onFocusChanged { if (!it.isFocused) onFocusLost() },
+        modifier = modifier.fillMaxWidth().height(62.dp).onFocusChanged { if (!it.isFocused) onFocusLost() },
         shape = ClickableSurfaceDefaults.shape(RectangleShape),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = Panel, contentColor = Color.White,

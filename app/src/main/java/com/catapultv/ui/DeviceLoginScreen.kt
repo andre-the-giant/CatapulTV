@@ -20,11 +20,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
-import com.catapultv.data.YouTubeLogin
+import com.catapultv.data.DeviceLogin
 
-/** Connexion du compte YouTube : grand code à saisir sur google.com/device. Retour annule. */
+/** Connexion d'un compte : grand code à saisir sur [DeviceLogin.url] ; [hint] sous le code. Retour annule. */
 @Composable
-fun YouTubeLoginScreen(login: YouTubeLogin, onCancel: () -> Unit) {
+fun DeviceLoginScreen(title: String, login: DeviceLogin, hint: String, onCancel: () -> Unit) {
     BackHandler(onBack = onCancel)
     Box(Modifier.fillMaxSize().background(ScreenBackground), contentAlignment = Alignment.Center) {
         Column(
@@ -32,7 +32,7 @@ fun YouTubeLoginScreen(login: YouTubeLogin, onCancel: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Text("Connexion à YouTube", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(title, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Spacer(Modifier.height(28.dp))
             if (login.code != null) {
                 Text(
@@ -51,8 +51,7 @@ fun YouTubeLoginScreen(login: YouTubeLogin, onCancel: () -> Unit) {
                 )
                 Spacer(Modifier.height(24.dp))
                 Text(
-                    "Choisis ton compte, puis accepte l'accès en lecture seule. Si Google affiche « appli non validée » : " +
-                        "Paramètres avancés > Accéder à CatapulTV.",
+                    hint,
                     fontSize = 14.sp, color = TextSecondary, textAlign = TextAlign.Center,
                 )
             } else {
@@ -63,3 +62,12 @@ fun YouTubeLoginScreen(login: YouTubeLogin, onCancel: () -> Unit) {
         }
     }
 }
+
+/** Explications sous le code de connexion YouTube. */
+const val YouTubeLoginHint = "Choisis ton compte, puis accepte l'accès en lecture seule. Google prévient que l'appli " +
+    "n'est pas validée (« Google hasn't verified this app ») : c'est normal pour une appli perso. " +
+    "Advanced (Paramètres avancés) > Go to CatapulTV (Accéder à CatapulTV)."
+
+/** Explications sous le code de connexion Plex. */
+const val PlexLoginHint = "Connecte-toi à ton compte Plex sur le téléphone ou l'ordinateur, puis saisis le code. " +
+    "S'il expire, un nouveau s'affiche."

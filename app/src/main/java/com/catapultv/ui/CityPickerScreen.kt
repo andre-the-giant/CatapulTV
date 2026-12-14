@@ -45,16 +45,16 @@ import com.catapultv.data.loadCities
 
 /**
  * Ville de la météo : provinces à gauche (la liste des villes suit la province sélectionnée),
- * villes à droite, OK choisit. Retour ferme sans changer.
+ * villes à droite, OK choisit. En tête des provinces, « Aucune ville » retire la météo. Retour ferme sans changer.
  */
 @Composable
-fun CityPickerScreen(currentId: String, onPick: (City) -> Unit, onClose: () -> Unit) {
+fun CityPickerScreen(currentId: String?, onPick: (City?) -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val cities = remember { loadCities(context).groupBy { it.province } }
     val current = remember { cities.values.flatten().firstOrNull { it.id == currentId } }
     var province by remember { mutableStateOf(current?.province ?: "on") }
     val cityList = rememberLazyListState()
-    val currentFocus = remember { FocusRequester() }
+    val currentFocus = remember { FocusRequester() } // ville actuelle, ou « Aucune ville » s'il n'y en a pas
     BackHandler(onBack = onClose)
 
     // Liste des villes défilée jusqu'à la ville actuelle si elle est dans cette province, sinon en haut.
@@ -76,12 +76,20 @@ fun CityPickerScreen(currentId: String, onPick: (City) -> Unit, onClose: () -> U
         Text("Ville de la météo", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
         Spacer(Modifier.height(4.dp))
         Text(
-            "Actuelle : ${current?.name ?: currentId}. Choisis la province, puis la ville. Retour pour annuler.",
+            "Actuelle : ${current?.name ?: "aucune"}. Choisis la province, puis la ville. Retour pour annuler.",
             fontSize = 14.sp, color = TextSecondary,
         )
         Spacer(Modifier.height(20.dp))
         Row(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(Modifier.width(300.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                item(key = "none") {
+                    ListEntry(
+                        text = "Aucune ville (pas de météo)",
+                        selected = current == null,
+                        onClick = { onPick(null) },
+                        modifier = if (current == null) Modifier.focusRequester(currentFocus) else Modifier,
+                    )
+                }
                 Provinces.forEach { (code, name) ->
                     item(key = code) {
                         ListEntry(

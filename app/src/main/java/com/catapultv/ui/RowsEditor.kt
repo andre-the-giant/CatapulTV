@@ -74,7 +74,7 @@ internal val ScreenBackground = Color(0xFF0C0C10)
 fun RowsEditorScreen(state: RowsEditorState) {
     val firstFocus = remember { FocusRequester() }
     RequestInitialFocus(firstFocus)
-    BackHandler(enabled = state.selected.isNotEmpty()) { state.finish() }
+    BackHandler { state.finish() }
 
     EditorFrame(
         title = "Rangées de l'accueil",
@@ -93,6 +93,14 @@ fun RowsEditorScreen(state: RowsEditorState) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(Divider))
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
                 var first = true
+                state.plexNote?.let { note ->
+                    item(key = "plex-note") {
+                        Row(Modifier.padding(top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.Bottom) {
+                            Text("Plex", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Accent)
+                            Text("   $note", fontSize = 13.sp, color = TextSecondary)
+                        }
+                    }
+                }
                 state.plexCatalog.forEach { libs ->
                     item(key = "server-${libs.server.id}") {
                         Row(Modifier.padding(top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.Bottom) {
@@ -177,7 +185,7 @@ fun RowsEditorScreen(state: RowsEditorState) {
                 emptyText = "Aucune rangée pour l'instant.\nCoche des cases à gauche.",
                 title = { it.name },
                 subtitle = { it.subtitle },
-                doneEnabled = state.selected.isNotEmpty(),
+                doneEnabled = true,
                 onDone = state::finish,
             )
         },

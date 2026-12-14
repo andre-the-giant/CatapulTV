@@ -36,6 +36,8 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 | 6 | Réglages : ajouter/retirer/réordonner les rangées, choisir la source | ✅ codé (pas encore vu sur la télé) |
 | 7 | YouTube : connexion Google, abonnements, playlists, tendances Canada, OK ouvre la vidéo | ✅ codé, en attente des identifiants Google (voir plus bas) |
 | 8 | Écran de veille photos | ❌ abandonné (2026-12-14) |
+| 9 | Météo : sans ville pas de météo, alertes Environnement Canada, page Météo 5 jours | ✅ codé (pas encore vu sur la télé) |
+| 10 | Accueil guidé au premier lancement (7 écrans), Plex devenu facultatif | ✅ codé (pas encore vu sur la télé) |
 
 ## Touche Home (étape 2, faite)
 - `HomeButtonService` (AccessibilityService) : quand `com.google.android.apps.tv.launcherx` passe au premier plan, relance `MainActivity`. L'accueil Google TV s'affiche un court instant avant.
@@ -90,6 +92,22 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 - **OK** : `https://www.youtube.com/watch?v=ID` envoyé à `com.google.android.youtube.tv` (repli : lancement simple). À vérifier sur la télé.
 - La rangée YouTube factice (`FakeData`) est supprimée.
 
+## Correctifs après essai sur la télé (2026-12-14, après-midi)
+- **Plantage « dernière rangée »** (vu par l'utilisateur : impossible de remonter, rangée sélectionnée sous le bas de l'écran). Cause : une rangée YouTube encore en chargement n'a que son logo ; « haut » visait sa première affiche (inexistante) et rien ne se passait ; puis, en arrivant, les vidéos agrandissaient la rangée et poussaient la sélection hors de l'écran. Corrigé : **cartes squelette** à la taille exacte des vraies pendant le chargement (et 2 au bout pendant la page suivante), `RowState.isLoading`/`loading` ; « haut » se rabat sur le logo (`logoFocusRequester`) ; la rangée sélectionnée est retenue elle-même (`focusedRowState`), pas sa place ; filet de sécurité qui recale la rangée en haut dès que plus rien ne défile.
+- Texte sous le code YouTube : décrit l'écran anglais « Google hasn't verified this app » > Advanced > Go to CatapulTV (normal pour une appli non validée, la validation Google n'est pas nécessaire en usage perso).
+- « À regarder plus tard » (Watch Later) : **inaccessible** par l'API YouTube depuis 2016 (la playlist `WL` revient toujours vide). Voir roadmap.
+
+## Étape 9, météo (codée, pas encore vue sur la télé)
+- **Sans ville, pas de météo** : `CityStore.cityId` est null par défaut (plus de Kingston d'office) ; `TopBar(cityId = null)` n'affiche rien à gauche. Le choix de la ville propose « Aucune ville (pas de météo) » en tête des provinces.
+- **Alertes** : `WeatherRepository.load` fait une 2e requête, `collections/weather-alerts/items?bbox=` autour de la position de la ville (géométrie de la page ville), qui donne le **texte complet** (le champ `warnings` de la page ville n'a que le titre). On écarte `status_en = ended` et les expirées ; avertissements d'abord. Échec des alertes = météo quand même.
+- Barre du haut : la météo est **sélectionnable** (contour blanc), carré rouge « ! » s'il y a une alerte (carré : pas d'arrondi). OK ouvre **`WeatherScreen`** : conditions actuelles (humidité, vent, heure du relevé), alertes (titre, zone, fin, puis chaque paragraphe sélectionnable pour lire en descendant), puis les jours (`DayDetail` : journée + nuit, texte complet d'Environnement Canada ; le soir, la liste commence par « Ce soir et cette nuit »). Retour = accueil.
+
+## Étape 10, accueil guidé (codé, pas encore vu sur la télé)
+- `data/Onboarding.kt` (`OnboardingState`, préférences `settings` clé `onboarding_done`) et `ui/OnboardingScreen.kt`. Affiché à la place de l'accueil tant que non terminé ; **Réglages > Accueil guidé** le relance. Retour = étape précédente. La télé actuelle n'a pas encore la clé : elle le verra au prochain lancement.
+- Écrans : 1 **Touche Home** (seul réglage Android nécessaire : le service d'accessibilité ; état revérifié chaque seconde, bouton vers les réglages d'accessibilité, « Plus tard ») ; 2 **Vie privée** ; 3 **Ville** (champ texte, clavier de la télé ; `searchCities` sans accents : exact > début > contenu ; confirmation avec la météo de la ville sélectionnée, ou « Ville introuvable » ; « Pas de météo ») ; 4 **Applis** (ouvre « Applis de l'accueil ») ; 5 **Plex** et 6 **Google / YouTube** (jumeler, puis choix des rangées ; **Passer**) ; 7 **Fin** (logo Your Web Squad `drawable/yws_logo.xml` tiré du SVG du site, code QR vers yourwebsquad.com avec ZXing `core:3.5.3`).
+- **Plex facultatif** : plus de carte « code plex.tv/link » sur l'accueil. `HomeRows.loginPlex()` (écran de code commun `DeviceLoginScreen`, comme YouTube), `logoutPlex()` ; **Réglages > Compte Plex** (deux OK pour déconnecter). Sans jeton, l'accueil s'affiche tout de suite (applis + YouTube) ; avec jeton, on attend la connexion comme avant. « Rangées de l'accueil » marche avec Plex **ou** YouTube connecté ; Retour y enregistre même une liste vide.
+- Réglages : 7 entrées (Applis, Rangées, Compte Plex, Compte YouTube, Ville, Accueil guidé, Réglages de la télé), liste défilante.
+
 ## Performances (2026-12-13, important)
 - Mesuré : 600 ms par image au départ → **~30 ms** (5-9 % d'images en retard). Causes trouvées, dans l'ordre :
   1. Version debug (debuggable) : ART quasi sans optimisations → installer la version release + `cmd package compile -m speed`.
@@ -98,6 +116,7 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 - Notre `HomeButtonService` est **désactivé par chaque réinstallation** (confirmé) ; actuellement seul flar2.homebutton est actif et gère Home.
 
 ## Journal (une ligne par session, la plus récente en haut)
+- 2026-12-14 (après-midi) : étapes 9 (météo) et 10 (accueil guidé, Plex facultatif) codées et compilées, pas installées (l'utilisateur vérifiait la version précédente sur la télé). PROCHAINE SESSION : installer, parcourir l'accueil guidé, la page Météo, Réglages > Compte Plex.
 - 2026-12-14 (nuit, seul) : étapes 5, 6, 7 codées ; identifiants Google ajoutés ; version optimisée installée sur la télé ; réglages vérifiés par adb (2 défauts corrigés). Étape 8 abandonnée. PROCHAINE SESSION : connecter YouTube (code sur google.com/device), vérifier à l'œil (liste « Reste à vérifier »), pousser sur GitHub (PRIVACY.md).
 - 2026-12-14 : étape 4 partie 4 faite : OK ouvre la fiche Plex (films, séries, épisodes, serveur partagé testés), coche « vu » et barre de progression façon Plex, notes dans la vitrine, voile léger derrière la description. PROCHAINE SESSION : étape 5 (rangée « Applis »).
 - 2026-12-13 : performances (600 → ~30 ms par image : version release, accessibilité coupée, fond préparé d'avance), nouvelle mise en page (grand titre à gauche, description en bas à droite), transitions directionnelles, images plus nettes. Validé sur la télé. PROCHAINE SESSION : étape 4 partie 4 (coche « déjà vu », OK ouvre la fiche Plex).
@@ -118,6 +137,7 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 - Fluidité (version optimisée) : rangée Applis 27 ms, 0,9 % en retard ; rangée Plex 29 ms, 9,5 % (comme avant).
 
 ## Reste à vérifier à l'œil
+- Accueil guidé : chaque écran, clavier de la télé sur l'étape Ville, code QR lisible au téléphone, logo. Page Météo et carré d'alerte (trouver une ville avec une alerte en cours pour tester).
 - Aspect de la rangée « Applis » (taille des tuiles, bannières, fond), OK lance l'appli.
 - YouTube : connexion par code (avec le téléphone), les 4 sortes de rangées, OK ouvre bien la vidéo dans YouTube (sinon essayer `vnd.youtube:ID`), fluidité avec les cartes 16:9.
 - Identifiants Google en place dans `local.properties` (client « TV et appareils à saisie limitée », appli publiée en production). Page d'accueil et politique de confidentialité déclarées : le dépôt GitHub et `PRIVACY.md` (à pousser pour que le lien marche).

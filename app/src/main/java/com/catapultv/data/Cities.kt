@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.text.Normalizer
+import java.util.Locale
 
 /** Une ville d'Environnement Canada : identifiant de sa page (ex. `on-69`), nom, code de province. */
 data class City(val id: String, val name: String) {
@@ -27,16 +29,32 @@ fun loadCities(context: Context): List<City> =
         lines.mapNotNull { line -> line.split('\t').takeIf { it.size == 2 }?.let { City(it[0], it[1]) } }.toList()
     }
 
-/** Ville de la météo, gardée sur la télé. Kingston par défaut. */
+/** « Saint-Jean-sur-Richelieu » → « saint jean sur richelieu » : pour chercher une ville tapée sans accents. */
+private fun String.searchKey(): String =
+    Normalizer.normalize(this, Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
+        .lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), " ").trim()
+
+/** Villes qui correspondent à ce qui a été tapé : nom exact d'abord, puis début du nom, puis contenu. */
+fun searchCities(cities: List<City>, query: String, max: Int = 8): List<City> {
+    val q = query.searchKey()
+    if (q.isEmpty()) return emptyList()
+    val keyed = cities.map { it to it.name.searchKey() }
+    val exact = keyed.filter { it.second == q }
+    val starts = keyed.filter { it.second.startsWith(q) && it.second != q }
+    val contains = keyed.filter { q in it.second && !it.second.startsWith(q) }
+    return (exact + starts + contains).map { it.first }.take(max)
+}
+
+/** Ville de la météo, gardée sur la télé. Aucune ville = pas de météo dans la barre du haut. */
 class CityStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
-    var cityId by mutableStateOf(prefs.getString(KEY_CITY, null) ?: WeatherRepository.KINGSTON)
+    var cityId by mutableStateOf(prefs.getString(KEY_CITY, null))
         private set
 
-    fun set(city: City) {
-        cityId = city.id
-        prefs.edit().putString(KEY_CITY, city.id).apply()
+    fun set(city: City?) {
+        cityId = city?.id
+        prefs.edit().putString(KEY_CITY, city?.id).apply()
     }
 
     private companion object {

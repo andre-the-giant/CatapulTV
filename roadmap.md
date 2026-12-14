@@ -60,6 +60,26 @@ OK sur [réglages] ouvre les Réglages de CatapulTV (applis, rangées, réglages
 - Touche **Home** ramène CatapulTV (service d'accessibilité, comme LTvLauncher).
 - JAMAIS désactiver le paquet d'accueil Google TV : ça a planté la télé.
 
+## Plusieurs télés : copier les réglages (idée du 2026-12-14, à décider)
+Quelqu'un qui installe CatapulTV sur plusieurs télés doit pouvoir retrouver ses réglages sans tout refaire.
+- **Ce qui passe d'une télé à l'autre** : rangées de l'accueil (ordre, sources), applis choisies, ville de la météo. Une appli choisie mais absente sur l'autre télé est gardée en réserve, sans tuile vide.
+- **Ce qui ne passe pas** : les connexions Plex et YouTube (les jetons restent sur la télé, voir « Comptes »). On reconnecte chaque compte par code sur chaque télé.
+- **Copie ou synchro, au choix, réglage par réglage** (décidé le 2026-12-14 : on veut pouvoir garder de petites différences d'une télé à l'autre). Dans Réglages > Mes autres télés, pour chaque groupe (rangées, applis, ville) : « Partagé avec mes autres télés » ou « Propre à cette télé ». Exemple : mêmes rangées partout, mais applis différentes dans la chambre.
+  - Un groupe partagé suit les changements faits sur n'importe quelle télé ; un groupe propre ne bouge jamais tout seul.
+  - Repasser un groupe en « Partagé » demande quelle version garder : celle de cette télé ou celle des autres.
+- **Par le réseau de la maison, sans compte ni serveur.** Accueil guidé : « Copier les réglages d'une autre télé ». Les télés se trouvent sur le Wi-Fi ; à chaque changement d'un groupe partagé, la télé prévient les autres ; une télé éteinte se met à jour en se rallumant (la version la plus récente gagne). Rien ne sort de la maison (politique de confidentialité inchangée). Limite : les télés doivent être sur le même réseau (pas de synchro avec un chalet).
+- **Plus tard, si on veut synchroniser entre deux maisons** : un fichier de réglages caché dans le Google Drive de l'utilisateur (une autorisation de plus à la connexion, et Google devient obligatoire) ; ou un serveur YWS, à envisager seulement si on en monte un de toute façon pour gérer les achats.
+
+## Éditeur : passer sous Your Web Squad ? (à décider, noté le 2026-12-14)
+Aujourd'hui tout est au nom du compte Google perso du développeur (projet Google Cloud, écran de consentement YouTube). Idée : publier CatapulTV sous Your Web Squad et l'ajouter au portfolio des applis que YWS sait développer.
+À changer si on le fait (le plus tôt possible, ça coûte plus cher après une publication) :
+- **Projet Google Cloud** : ajouter le compte YWS comme propriétaire (ou recréer le projet sous YWS), e-mail d'assistance YWS sur l'écran de consentement, nouveaux identifiants dans `local.properties`.
+- **Page d'accueil + politique de confidentialité sur le domaine YWS** (pas sur GitHub) : c'est exigé pour faire vérifier l'appli par Google et retirer l'avertissement « Google n'a pas validé cette application » à la connexion YouTube.
+- **Identifiant de l'appli** : `com.catapultv` → par ex. `com.yourwebsquad.catapultv`. Sur la télé, c'est une nouvelle appli : réglages et connexions à refaire.
+- **Signature** : une vraie clé de publication YWS au lieu de la clé debug.
+- Nom « Your Web Squad » dans l'accueil guidé et les Réglages (le logo `yws_logo` est déjà là).
+- Si on vise le Play Store : compte développeur YWS, et vérifier les règles Google sur le service d'accessibilité (touche Home) et sur les lanceurs, qui risquent de bloquer la publication.
+
 ## Abandonné
 - Écran de veille Google Photos (2026-12-14) : l'API ne lit plus les albums librement depuis mars 2025.
 - Grille fixe 6×4 avec gros logos Plex/YouTube (remplacée par le modèle « accueil Plex »).

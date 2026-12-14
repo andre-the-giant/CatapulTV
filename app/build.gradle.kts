@@ -58,4 +58,6 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")
     // Couleurs dominantes de l'image de fond.
     implementation("androidx.palette:palette-ktx:1.1.0")
+    // Code QR de l'écran de fin de l'accueil guidé (lien vers Your Web Squad).
+    implementation("com.google.zxing:core:3.5.3")
 }
