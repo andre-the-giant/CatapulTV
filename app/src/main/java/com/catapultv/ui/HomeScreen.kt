@@ -76,8 +76,21 @@ fun HomeScreen() {
     LaunchedEffect(homeRows) { homeRows.run() }
     // Portée qui survit à l'écran « Mes rangées » (déclarée avant le retour anticipé ci-dessous).
     val scope = rememberCoroutineScope()
-    // Choix des rangées (première connexion ou appui long sur ⚙) à la place de l'accueil.
+    // Réglages ouverts (OK sur ⚙).
+    var showSettings by remember { mutableStateOf(false) }
+    // Choix des rangées Plex (première connexion ou Réglages) ou des applis, à la place de l'accueil.
     homeRows.editor?.let { RowsEditorScreen(it); return }
+    homeRows.appsEditor?.let { AppsEditorScreen(it); return }
+    if (showSettings) {
+        SettingsScreen(
+            plexConnected = homeRows.plexConnected,
+            // Une fois le choix fait, l'accueil est refait : on y revient directement.
+            onApps = { showSettings = false; scope.launch { homeRows.editApps() } },
+            onPlexRows = { showSettings = false; scope.launch { homeRows.editRows() } },
+            onClose = { showSettings = false },
+        )
+        return
+    }
     val rowStates = homeRows.rows
     // Les rangées vides (source vide ou en erreur) sont masquées.
     val visibleRows = rowStates.filterNot { it.isHidden }
@@ -99,7 +112,8 @@ fun HomeScreen() {
         focusedRow = 0
         lastFocus = -1 to -1
         listState.scrollToItem(0)
-        rowStates.forEach { launch { it.loadMore() } }
+        // (Rangées déjà chargées, au retour des réglages : on ne redemande pas de page.)
+        rowStates.forEach { if (it.items.isEmpty()) launch { it.loadMore() } }
         // On observe aussi « a-t-elle des éléments » : la rangée elle-même ne change pas quand ils arrivent.
         val first = snapshotFlow {
             val row = rowStates.firstOrNull { !it.isHidden }
@@ -125,7 +139,7 @@ fun HomeScreen() {
         // 2. Contenu (barre du haut remontée : demi-marge).
         Column(Modifier.fillMaxSize().padding(top = Safe.vertical / 2)) {
             TopBar(Modifier.padding(horizontal = Safe.horizontal).alpha(topBarAlpha), buttonsFocusable = focusedRow == 0,
-                onEditRows = { scope.launch { homeRows.editRows() } },
+                onSettings = { showSettings = true },
             )
             Hero(
                 item = focusedItem,

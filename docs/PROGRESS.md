@@ -11,7 +11,7 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 - Build (version optimisée, celle qu'on installe) : `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"; ./gradlew assembleRelease` (R8, signée avec la clé debug : réinstallation sans perte de données).
 - Installer : `adb -s 192.168.0.48:5555 install -r app/build/outputs/apk/release/app-release.apk`, puis **`adb -s 192.168.0.48:5555 shell cmd package compile -m speed -f com.catapultv`** (sinon l'appli tourne interprétée après chaque installation), puis `adb -s 192.168.0.48:5555 shell am start -n com.catapultv/.MainActivity`.
 - **Ne pas installer la version debug pour l'usage** : debuggable = ART sans optimisations, ~600 ms par image. Elle ne sert qu'à lire l'écran par adb (voir ligne suivante).
-- Code : `app/src/main/java/com/catapultv/` → `MainActivity`, `data/` (Models : MediaItem, RowSource, HomeRow ; RowState : pagination ; FakeData : YouTube factice ; HomeRows : connexion Plex + liste des rangées + état de « Mes rangées » ; `plex/` : PlexApi, PlexStore, PlexSource), `data/Weather.kt` (Environnement Canada), `data/Network.kt` (état du réseau), `HomeButtonService`, `ui/` (HomeScreen, Hero, Backdrop, MediaRow, RowsEditor, TopBar, Icons, Theme).
+- Code : `app/src/main/java/com/catapultv/` → `MainActivity`, `data/` (Models : MediaItem, RowSource, HomeRow ; RowState : pagination ; FakeData : YouTube factice ; HomeRows : connexion Plex + liste des rangées + états des écrans de choix ; Apps : applis installées, choix, bannières ; `plex/` : PlexApi, PlexStore, PlexSource), `data/Weather.kt` (Environnement Canada), `data/Network.kt` (état du réseau), `HomeButtonService`, `ui/` (HomeScreen, Hero, Backdrop, MediaRow, RowsEditor (+ cadre et liste ordonnée communs), AppsEditor, SettingsScreen, TopBar, Icons, Theme).
 - Pagination : une rangée = un `RowSource.loadPage(offset, limit)`. `RowState` charge 10 éléments, puis 10 de plus quand l'élément sélectionné est à 5 de la fin. Plex/YouTube n'auront qu'à implémenter `RowSource`.
 - Défilement : la colonne des rangées ne défile pas seule (`BringIntoViewSpec` à 0) ; `HomeScreen` cale la rangée sélectionnée en haut avec `animateScrollToItem`. Bords des rangées en dégradé (masque `BlendMode.DstIn`).
 - Test sans regarder l'écran : `adb shell uiautomator dump /sdcard/u.xml && adb shell cat /sdcard/u.xml | grep -oE 'text="[^"]+"'` liste les textes affichés. **Seulement avec la version debug** : la version optimisée n'expose rien à l'accessibilité (voir Performances).
@@ -32,10 +32,10 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 | 2 | Touche Home via service d'accessibilité (sans toucher au paquet Google TV) | ✅ fait (amélioration possible : intercepter la touche, voir plus bas) |
 | 3 | Barre du haut complète : météo du jour + 5 jours (Environnement Canada, Kingston), réseau, réglages | ✅ fait |
 | 4 | Plex : connexion au compte (code PIN plex.tv/link), rangées films / séries / en cours, serveur de l'ami, vitrine avec image et détails, OK ouvre la fiche dans Plex | ✅ fait (coche « vu » à valider à l'œil) |
-| 5 | Rangée « Applis » : tuiles d'applis ajoutables (Netflix, Prime…) | à faire |
-| 6 | Réglages : ajouter/retirer/réordonner les rangées, choisir la source | à faire (écran « Mes rangées » déjà fait pour Plex) |
+| 5 | Rangée « Applis » : tuiles d'applis ajoutables (Netflix, Prime…) | ✅ codé (pas encore vu sur la télé) |
+| 6 | Réglages : ajouter/retirer/réordonner les rangées, choisir la source | en cours (écran Réglages + Applis + Rangées Plex faits) |
 | 7 | YouTube : connexion Google, abonnements, playlists, tendances Canada, OK ouvre la vidéo | à faire |
-| 8 | Écran de veille photos (reporté, méthode à choisir) | plus tard |
+| 8 | Écran de veille photos | ❌ abandonné (2026-12-14) |
 
 ## Touche Home (étape 2, faite)
 - `HomeButtonService` (AccessibilityService) : quand `com.google.android.apps.tv.launcherx` passe au premier plan, relance `MainActivity`. L'accueil Google TV s'affiche un court instant avant.
@@ -65,6 +65,15 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 - **Notes** (`MediaItem.ratings`, ligne sous les infos de la vitrine) : `rating`/`ratingImage` (critiques) et `audienceRating`/`audienceRatingImage` (public) des listes Plex, source d'après l'image : `IMDb 7,0` (jaune), `TMDB` (bleu), `🍅 75 %` critiques Rotten Tomatoes, `🍿 76 %` public. Le tableau `Rating` (4 notes, comme la fiche Plex) n'existe que dans la fiche détaillée `/library/metadata/{clé}` : pris s'il est là, pas demandé (une requête de plus par élément).
 - **Indicateurs de visionnage** (`WatchState`) : la nouvelle appli Plex n'a plus le triangle orange ; elle met un carré « Watched » de 40 px (sur affiche de 240 px) collé au coin haut droit des éléments vus, et une barre de progression de 8 px à 7 px des bords. Reproduit à l'échelle (18 dp, coche blanche sur carré noir à 80 %, barre jaune Plex). Aspect exact non vérifié (capture d'écran refusée) : à comparer à l'œil.
 
+## Étape 5, rangée « Applis » + écran Réglages
+- **Rangée « Applis » toujours en premier** (demande du 2026-12-14), avant Plex et YouTube. Exception : pendant un message Plex (code de connexion, injoignable, chargement), la carte du message passe devant pour être vue.
+- `HomeRow.kind = RowKind.APPS` : pas de logo d'appli en tête, tuiles 16:9 de 100 dp de haut (`AppTile`), OK lance l'appli (`MediaItem.appPackage`). Vitrine : nom de l'appli, « Application » ; fond = dégradé de la couleur de la bannière (Palette, pas d'image).
+- `data/Apps.kt` : `installedApps` (lanceur TV puis lanceur classique, sans CatapulTV), `AppsStore` (préférences `apps`, clé `packages` ; rien de choisi = Netflix, Prime, Disney+, Crave, Apple TV, YouTube, Plex, Spotify s'ils sont installés), `AppArtCache` (bannière de l'activité TV > bannière de l'appli > icône, dessinée une fois ; couleur calculée à la demande), `AppsSource`. Appli désinstallée : simplement absente au prochain affichage de l'accueil.
+- **Réglages** (`ui/SettingsScreen.kt`) : **OK sur ⚙** (l'appui long n'existe plus). Entrées : Applis de l'accueil, Rangées Plex (grisée tant que non connecté), Réglages de la télé (réglages Android). Retour = accueil (`BackHandler`, prioritaire sur le rappel de `MainActivity` qui avale Retour).
+- **Applis de l'accueil** (`ui/AppsEditor.kt`) : grille 3 colonnes des applis installées (bannière, atténuée si non cochée, coche ambre), à droite la liste ordonnée. **Retour enregistre et ferme** (pareil pour Rangées Plex s'il y a au moins une rangée).
+- Code commun : `OrderedSelection<T>` (cocher, déplacer), `EditorFrame`, `OrderColumn`, `RequestInitialFocus` dans `RowsEditor.kt`.
+- Au retour des réglages, l'accueil est recomposé : focus sur la 1re tuile, les rangées déjà chargées ne redemandent pas de page.
+
 ## Performances (2026-12-13, important)
 - Mesuré : 600 ms par image au départ → **~30 ms** (5-9 % d'images en retard). Causes trouvées, dans l'ordre :
   1. Version debug (debuggable) : ART quasi sans optimisations → installer la version release + `cmd package compile -m speed`.
@@ -73,6 +82,7 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 - Notre `HomeButtonService` est **désactivé par chaque réinstallation** (confirmé) ; actuellement seul flar2.homebutton est actif et gère Home.
 
 ## Journal (une ligne par session, la plus récente en haut)
+- 2026-12-14 (nuit, seul) : étape 5 codée (rangée « Applis » en premier, écran Réglages, choix des applis). Étape 8 abandonnée. Pas installé sur la télé.
 - 2026-12-14 : étape 4 partie 4 faite : OK ouvre la fiche Plex (films, séries, épisodes, serveur partagé testés), coche « vu » et barre de progression façon Plex, notes dans la vitrine, voile léger derrière la description. PROCHAINE SESSION : étape 5 (rangée « Applis »).
 - 2026-12-13 : performances (600 → ~30 ms par image : version release, accessibilité coupée, fond préparé d'avance), nouvelle mise en page (grand titre à gauche, description en bas à droite), transitions directionnelles, images plus nettes. Validé sur la télé. PROCHAINE SESSION : étape 4 partie 4 (coche « déjà vu », OK ouvre la fiche Plex).
 - 2026-12-13 : étape 4 parties 1-3 faites et validées sur la télé (connexion Plex, écran « Mes rangées », fond aux couleurs de l'image, logo du titre, Retour). PROCHAINE SESSION : étape 4 partie 4 (coche « déjà vu », OK ouvre la fiche Plex).
@@ -84,6 +94,5 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 - 2026-12-13 : dépôt vide au départ. Création de roadmap.md et docs/PROGRESS.md. Grille 6×4 définie par l'utilisateur.
 
 ## Questions ouvertes
-- (Reporté par l'utilisateur) Écran de veille Google Photos : depuis mars 2025 l'API ne lit plus les albums librement. Options : Picker API (choix des photos sur téléphone, copie en cache, pas de mise à jour auto), Ambient API (fait pour ça mais réservée aux partenaires Google), ou photos via Plex / Google Drive.
 - Netflix / Prime : vérifier si Google TV expose leurs suggestions.
 - YouTube : remplacer les recommandations par les tendances Canada ?

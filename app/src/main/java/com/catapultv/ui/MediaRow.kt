@@ -78,13 +78,18 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import coil3.compose.AsyncImage
+import com.catapultv.data.AppArt
+import com.catapultv.data.AppArtCache
 import com.catapultv.data.MediaItem
+import com.catapultv.data.RowKind
 import com.catapultv.data.RowState
 import kotlinx.coroutines.launch
 
 private val PosterWidth = 110.dp
 private val PosterHeight = 165.dp
 private val LogoHeight = PosterHeight / 2
+private val AppTileHeight = 100.dp
+private val AppTileWidth = AppTileHeight * 16 / 9
 private val CardShape = RectangleShape
 
 /** Une rangée : tuile logo de l'appli (avec les infos de la rangée dessous), puis les affiches (chargées par pages). */
@@ -138,7 +143,7 @@ fun MediaRow(
                         backdrop?.let { drawBackdropEdges(it, rowOrigin, fade) }
                     },
             ) {
-                item(key = "logo") {
+                if (row.kind == RowKind.MEDIA) item(key = "logo") {
                     AppLogoTile(
                         packageName = row.appPackage,
                         appName = row.appName,
@@ -148,18 +153,20 @@ fun MediaRow(
                     )
                 }
                 itemsIndexed(state.items, key = { _, it -> it.id }) { index, item ->
-                    PosterCard(
-                        item = item,
-                        onClick = { openItem(context, item, row.appPackage) },
-                        onFocused = {
-                            focusedIndex = index
-                            onRowFocused()
-                            onItemFocused(item, index)
-                            if (state.needsMore(index)) scope.launch { state.loadMore() }
-                        },
-                        modifier = if (index == 0 && firstItemFocusRequester != null)
-                            Modifier.focusRequester(firstItemFocusRequester) else Modifier,
-                    )
+                    val onFocused = {
+                        focusedIndex = index
+                        onRowFocused()
+                        onItemFocused(item, index)
+                        if (state.needsMore(index)) scope.launch { state.loadMore() }
+                    }
+                    val focusModifier = if (index == 0 && firstItemFocusRequester != null)
+                        Modifier.focusRequester(firstItemFocusRequester) else Modifier
+                    val appPackage = item.appPackage
+                    if (appPackage != null) {
+                        AppTile(item, onClick = { launchApp(context, appPackage) }, onFocused = onFocused, modifier = focusModifier)
+                    } else {
+                        PosterCard(item, onClick = { openItem(context, item, row.appPackage) }, onFocused = onFocused, modifier = focusModifier)
+                    }
                 }
             }
         }
@@ -201,6 +208,24 @@ private fun PosterCard(item: MediaItem, onClick: () -> Unit, onFocused: () -> Un
     }
 }
 
+/** Tuile d'appli (rangée « Applis ») : bannière 16:9, OK lance l'appli. */
+@Composable
+private fun AppTile(item: MediaItem, onClick: () -> Unit, onFocused: () -> Unit, modifier: Modifier) {
+    Card(
+        onClick = onClick,
+        modifier = modifier
+            .size(AppTileWidth, AppTileHeight)
+            .onFocusChanged { if (it.isFocused) onFocused() },
+        shape = CardDefaults.shape(CardShape),
+        scale = CardDefaults.scale(focusedScale = 1.08f),
+        border = CardDefaults.border(
+            focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = CardShape),
+        ),
+    ) {
+        AppArtwork(item.appPackage ?: "", item.title)
+    }
+}
+
 private val PlexYellow = Color(0xFFE5A00D)
 
 /**
@@ -235,7 +260,7 @@ private fun AppLogoTile(
     onFocused: () -> Unit,
 ) {
     val context = LocalContext.current
-    val banner = remember(packageName) { loadBanner(context, packageName) }
+    val banner = remember(packageName) { AppArtCache.get(context, packageName) }
     val width = LogoHeight * (banner?.ratio ?: (16f / 9f))
     Column(Modifier.width(width)) {
         LogoCard(banner, appName, width, onClick, onFocused)
@@ -254,7 +279,7 @@ private fun AppLogoTile(
 }
 
 @Composable
-private fun LogoCard(banner: AppBanner?, appName: String, width: Dp, onClick: () -> Unit, onFocused: () -> Unit) {
+private fun LogoCard(banner: AppArt?, appName: String, width: Dp, onClick: () -> Unit, onFocused: () -> Unit) {
     // Moitié de la hauteur des affiches, largeur selon les proportions du logo : pas de bandes autour.
     Card(
         onClick = onClick,
@@ -279,18 +304,6 @@ private fun LogoCard(banner: AppBanner?, appName: String, width: Dp, onClick: ()
 }
 
 private fun Color.compositeOverBlack(): Color = Color(red * alpha, green * alpha, blue * alpha, 1f)
-
-/** Logo de l'appli (bannière TV, sinon icône) et ses proportions largeur / hauteur. */
-private class AppBanner(val image: ImageBitmap, val ratio: Float)
-
-private fun loadBanner(context: Context, packageName: String): AppBanner? = runCatching {
-    val pm = context.packageManager
-    val drawable = pm.getApplicationBanner(packageName) ?: pm.getApplicationIcon(packageName)
-    val w = drawable.intrinsicWidth.takeIf { it > 0 } ?: 320
-    val h = drawable.intrinsicHeight.takeIf { it > 0 } ?: 180
-    val height = 240 // assez de pixels pour la hauteur du logo
-    AppBanner(drawable.toBitmap((height * w.toFloat() / h).toInt(), height).asImageBitmap(), w.toFloat() / h)
-}.getOrNull()
 
 /** Ouvre la fiche de l'élément dans l'appli de la rangée ; à défaut, lance simplement l'appli. */
 fun openItem(context: Context, item: MediaItem, packageName: String) {

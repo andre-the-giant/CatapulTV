@@ -21,7 +21,7 @@ Ajouter, retirer, réordonner. Pour chaque rangée : l'appli, puis la source.
 - **Plex** : films, séries, « en cours », bibliothèques partagées par un ami (via le compte Plex). Faisable.
 - **YouTube** : abonnements (faisable), playlists (avec connexion Google). Recommandations et historique : plus fournis par YouTube aux applis externes → alternative possible : tendances au Canada.
 - **Netflix / Prime Video** : pas d'API publique. Pour l'instant, simples tuiles logo dans la rangée « Applis ». À vérifier plus tard : lire leurs suggestions via Google TV (non garanti).
-- **Rangée « Applis »** (validée) : une rangée de tuiles d'applications, qu'on peut ajouter/retirer, placée après les rangées Plex et YouTube.
+- **Rangée « Applis »** (validée) : une rangée de tuiles d'applications, choisies et ordonnées dans Réglages > Applis de l'accueil, **toujours la première rangée** (changé le 2026-12-14).
 
 ## Comptes (validé)
 - L'utilisateur accepte de connecter son compte Plex et son compte Google. Les jetons restent uniquement sur la télé.
@@ -29,9 +29,7 @@ Ajouter, retirer, réordonner. Pour chaque rangée : l'appli, puis la source.
 ## Barre du haut (validée)
 Fine, semi-transparente, s'estompe quand on descend dans les rangées.
 `[météo du jour Kingston | 5 jours : icône + max/min]  ……  [réseau] [réglages]  [heure · date]`
-
-## Écran de veille
-- Diaporama d'un ou plusieurs albums Google Photos, paramétrables. (Contraintes de l'API Google Photos : voir docs/PROGRESS.md, questions ouvertes.)
+OK sur [réglages] ouvre les Réglages de CatapulTV (applis, rangées, réglages de la télé).
 
 ## Style (issu de UI UX Pro Max + règles Google TV)
 - Sombre, cinématographique : les images donnent la couleur, interface neutre + une couleur d'accent pour la sélection.
@@ -44,4 +42,5 @@ Fine, semi-transparente, s'estompe quand on descend dans les rangées.
 - JAMAIS désactiver le paquet d'accueil Google TV : ça a planté la télé.
 
 ## Abandonné
+- Écran de veille Google Photos (2026-12-14) : l'API ne lit plus les albums librement depuis mars 2025.
 - Grille fixe 6×4 avec gros logos Plex/YouTube (remplacée par le modèle « accueil Plex »).

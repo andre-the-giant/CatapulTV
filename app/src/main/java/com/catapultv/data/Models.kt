@@ -16,6 +16,7 @@ data class MediaItem(
     val watch: WatchState? = null,        // état de visionnage, quand la source le connaît (Plex)
     val openUri: String? = null,          // lien qui ouvre la fiche dans l'appli de la rangée
     val ratings: List<Rating> = emptyList(), // notes (IMDb, Rotten Tomatoes, TMDB)
+    val appPackage: String? = null,       // élément qui est une appli (rangée « Applis ») : OK la lance
 )
 
 /** Une note : sa source (« IMDb », « 🍅 » critiques Rotten Tomatoes, « 🍿 » public, « TMDB ») et sa valeur affichée. */
@@ -33,10 +34,14 @@ fun interface RowSource {
     suspend fun loadPage(offset: Int, limit: Int): List<MediaItem>
 }
 
-/** Une rangée de l'accueil : une source (Plex films, YouTube abonnements…). */
+/** Genre de rangée : affiches d'une source (précédées du logo de l'appli), ou tuiles d'applis. */
+enum class RowKind { MEDIA, APPS }
+
+/** Une rangée de l'accueil : une source (Plex films, YouTube abonnements…), ou la rangée « Applis ». */
 data class HomeRow(
     val title: String,
     val appName: String,
     val appPackage: String,
     val source: RowSource,
+    val kind: RowKind = RowKind.MEDIA,
 )

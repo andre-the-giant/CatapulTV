@@ -15,7 +15,32 @@ import com.catapultv.data.plex.PlexSource
 import com.catapultv.data.plex.PlexStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/**
+ * Une liste choisie et ordonnée (rangées Plex, applis) : cocher ajoute à la fin, décocher retire,
+ * [move] déplace. [key] identifie un élément.
+ */
+open class OrderedSelection<T>(initial: List<T>, val key: (T) -> String) {
+    val selected = mutableStateListOf<T>().apply { addAll(initial) }
+
+    fun isSelected(item: T) = selected.any { key(it) == key(item) }
+
+    /** Ajoute l'élément à la fin, ou le retire s'il y est déjà. */
+    fun toggle(item: T) {
+        if (!selected.removeAll { key(it) == key(item) }) selected.add(item)
+    }
+
+    /** Déplace l'élément [index] de [delta] (-1 = monter, +1 = descendre). Renvoie sa nouvelle place. */
+    fun move(index: Int, delta: Int): Int {
+        val target = index + delta
+        if (index !in selected.indices || target !in selected.indices) return index
+        selected.add(target, selected.removeAt(index))
+        return target
+    }
+}
 
 /**
  * L'écran « Mes rangées » : bibliothèques disponibles (serveur par serveur) et rangées choisies, dans l'ordre.
@@ -25,25 +50,17 @@ class RowsEditorState(
     val catalog: List<PlexLibraries>,
     initial: List<PlexRowSpec>,
     private val onDone: (List<PlexRowSpec>) -> Unit,
-) {
-    val selected = mutableStateListOf<PlexRowSpec>().apply { addAll(initial) }
-
-    fun isSelected(spec: PlexRowSpec) = selected.any { it.id == spec.id }
-
-    /** Ajoute la rangée à la fin, ou la retire si elle y est déjà. */
-    fun toggle(spec: PlexRowSpec) {
-        if (!selected.removeAll { it.id == spec.id }) selected.add(spec)
-    }
-
-    /** Déplace la rangée [index] de [delta] (-1 = monter, +1 = descendre). Renvoie sa nouvelle place. */
-    fun move(index: Int, delta: Int): Int {
-        val target = index + delta
-        if (index !in selected.indices || target !in selected.indices) return index
-        selected.add(target, selected.removeAt(index))
-        return target
-    }
-
+) : OrderedSelection<PlexRowSpec>(initial, { it.id }) {
     fun finish() = onDone(selected.toList())
+}
+
+/** L'écran « Applis de l'accueil » : applis installées et applis choisies, dans l'ordre. */
+class AppsEditorState(
+    val installed: List<AppInfo>,
+    initial: List<AppInfo>,
+    private val onDone: (List<String>) -> Unit,
+) : OrderedSelection<AppInfo>(initial, { it.packageName }) {
+    fun finish() = onDone(selected.map { it.packageName })
 }
 
 /**
@@ -51,7 +68,9 @@ class RowsEditorState(
  * puis une rangée par définition enregistrée, puis les autres sources.
  */
 class HomeRows(context: Context) {
-    private val store = PlexStore(context.applicationContext)
+    private val context = context.applicationContext
+    private val store = PlexStore(this.context)
+    private val appsStore = AppsStore(this.context)
     private val api = PlexApi(store.clientId)
 
     /** Rangées à afficher. Vide = chargement en cours. */
@@ -62,8 +81,21 @@ class HomeRows(context: Context) {
     var editor by mutableStateOf<RowsEditorState?>(null)
         private set
 
+    /** Écran « Applis de l'accueil » à afficher à la place de l'accueil, ou null. */
+    var appsEditor by mutableStateOf<AppsEditorState?>(null)
+        private set
+
     /** Session Plex en cours (une fois connecté), pour rouvrir « Mes rangées ». */
     private var session: PlexSession? = null
+
+    /** Connecté à Plex : « Rangées Plex » est disponible dans les réglages. */
+    val plexConnected: Boolean get() = session != null
+
+    /** Rangées Plex actuelles (ou la carte de message pendant la connexion). */
+    private var plexRows: List<HomeRow> = emptyList()
+
+    /** Vrai tant que [plexRows] est une carte de message : elle passe alors avant les applis, pour être vue. */
+    private var plexMessage = false
 
     /** Sources hors Plex (YouTube factice en attendant l'étape 7). */
     private val otherRows get() = FakeData.rows
@@ -90,19 +122,46 @@ class HomeRows(context: Context) {
         }
     }
 
-    /** Rouvre « Mes rangées » avec les rangées actuelles (appui long sur ⚙, en attendant l'étape 6). */
+    /** Rouvre « Mes rangées » avec les rangées actuelles (Réglages > Rangées Plex). */
     suspend fun editRows() {
         val session = session ?: return
-        if (editor != null) return
+        if (editor != null || appsEditor != null) return
         val specs = chooseRows(session, store.rows ?: emptyList())
         store.rows = specs
         showRows(specs, session)
     }
 
+    /** Ouvre « Applis de l'accueil » (Réglages), puis enregistre le choix et refait l'accueil. */
+    suspend fun editApps() {
+        if (appsEditor != null || editor != null) return
+        val installed = withContext(Dispatchers.Default) {
+            installedApps(context).also { apps -> apps.forEach { AppArtCache.get(context, it.packageName) } }
+        }
+        val byPackage = installed.associateBy { it.packageName }
+        val current = appsStore.packagesOrDefault(byPackage.keys).mapNotNull(byPackage::get)
+        val done = CompletableDeferred<List<String>>()
+        appsEditor = AppsEditorState(installed, current) { done.complete(it) }
+        val packages = try { done.await() } finally { appsEditor = null }
+        appsStore.packages = packages
+        Log.i(TAG, "Applis de l'accueil : $packages")
+        publish()
+    }
+
     private fun showRows(specs: List<PlexRowSpec>, session: PlexSession) {
         Log.i(TAG, "Rangées Plex : ${specs.map { it.title }}")
-        rows = (specs.map { HomeRow(it.title, "Plex", PLEX_PACKAGE, PlexSource(it, session)) } + otherRows)
-            .map(::RowState)
+        plexRows = specs.map { HomeRow(it.title, "Plex", PLEX_PACKAGE, PlexSource(it, session)) }
+        plexMessage = false
+        publish()
+    }
+
+    /** Rangée « Applis » d'abord, puis les rangées Plex, puis les autres sources. */
+    private fun publish() {
+        val installed = context.packageManager.getInstalledPackages(0).map { it.packageName }.toSet()
+        val apps = HomeRow(
+            "Applis", "Applis", "", AppsSource(context, appsStore.packagesOrDefault(installed)), RowKind.APPS,
+        )
+        val ordered = if (plexMessage) plexRows + apps else listOf(apps) + plexRows
+        rows = (ordered + otherRows).map(::RowState)
     }
 
     /** Ouvre l'écran « Mes rangées » et attend que l'utilisateur ait terminé. */
@@ -148,8 +207,10 @@ class HomeRows(context: Context) {
     /** Une rangée « Plex » avec une seule carte, dont la vitrine affiche le message. */
     private fun showMessage(title: String, summary: String, meta: String = "Plex", credits: String = "") {
         val item = MediaItem(id = "plex-message-$title", title = title, meta = meta, summary = summary, credits = credits)
-        val row = HomeRow("Plex", "Plex", PLEX_PACKAGE) { offset, _ -> if (offset == 0) listOf(item) else emptyList() }
-        rows = (listOf(row) + otherRows).map(::RowState)
+        val source = RowSource { offset, _ -> if (offset == 0) listOf(item) else emptyList() }
+        plexRows = listOf(HomeRow("Plex", "Plex", PLEX_PACKAGE, source))
+        plexMessage = true
+        publish()
     }
 
     private companion object {

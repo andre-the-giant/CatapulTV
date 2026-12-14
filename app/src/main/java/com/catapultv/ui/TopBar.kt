@@ -55,7 +55,7 @@ fun TopBar(
     modifier: Modifier = Modifier,
     cityId: String = WeatherRepository.KINGSTON,
     buttonsFocusable: Boolean = true, // faux quand la barre est estompée : « haut » ne doit pas y aller
-    onEditRows: () -> Unit = {},      // appui long sur ⚙ : « Mes rangées » (en attendant l'étape 6)
+    onSettings: () -> Unit = {},      // OK sur ⚙ : réglages de CatapulTV
 ) {
     val context = LocalContext.current
     val weather by produceState<Weather?>(null, cityId) {
@@ -81,7 +81,7 @@ fun TopBar(
                 }
             }
             Spacer(Modifier.width(8.dp))
-            BarButton(buttonsFocusable, onClick = { context.openSettings(Settings.ACTION_SETTINGS) }, onLongClick = onEditRows) {
+            BarButton(buttonsFocusable, onClick = onSettings) {
                 SettingsIcon(LocalContentColor.current)
             }
             Spacer(Modifier.width(12.dp))
