@@ -49,12 +49,11 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 - **Icône** : catapulte de SVG Repo (n° 120416, licence SVG Repo : commercial, sans mention), bleu glacier sur `#101018`. Icône adaptative `mipmap-anydpi/ic_launcher.xml` (+ monochrome) ; bannière TV `drawable-xhdpi/banner.png` 640×360 avec « CatapulTV » (image, car un vecteur Android ne sait pas écrire de texte). Même icône sur le site.
 - Reste (roadmap) : vraie clé de signature YWS, nom « Your Web Squad » dans Réglages.
 
-## Touche Home (étape 2, faite)
-- `HomeButtonService` (AccessibilityService) : quand `com.google.android.apps.tv.launcherx` passe au premier plan, relance `MainActivity`. L'accueil Google TV s'affiche un court instant avant.
-- Activé par adb : `settings put secure enabled_accessibility_services "flar2.homebutton/a.i:com.yourwebsquad.catapultv/com.catapultv.HomeButtonService"` (+ `accessibility_enabled 1`). Le service se désactive à chaque réinstallation ? À vérifier ; sinon relancer cette commande.
-- Button Mapper ne gère pas Home sur cette télé (seulement le volume). LTvLauncher interceptait la vraie touche avec un filtre de touches (`capabilities=8`). L'utilisateur l'a désinstallé.
-- Les touches simulées par `adb shell input keyevent` ne passent pas par les filtres de touches : tester aussi avec la vraie télécommande.
-- Amélioration possible (sans flash) : `flagRequestFilterKeyEvents` + `onKeyEvent` sur KEYCODE_HOME, comme LTvLauncher.
+## Touche Home et démarrage (étape 2, refaite le 2026-12-14)
+- `HomeButtonService` (AccessibilityService) **intercepte la vraie touche** (`flagRequestFilterKeyEvents`, `onKeyEvent`) : appui court = CatapulTV, sans passage par l'accueil Google TV ; appui long (500 ms) = panneau rapide de Google TV, ouvert par `GLOBAL_ACTION_NOTIFICATIONS` (le lancer soi-même est refusé : permission système). Secours : si l'accueil Google TV (`launcherx`) passe au premier plan, on relance `MainActivity` (sauf son panneau `dashboard`).
+- **Démarrage** : Android relance le service à l'allumage ; `onServiceConnected` dans les 3 minutes = ouverture de CatapulTV. Réglages > « Ouvrir au démarrage » (`data/BootSetting.kt`, oui par défaut, propre à la télé).
+- Vérifié sur le Chromecast : court, long, secours. **Simuler la vraie touche** : `adb shell "uinput -"` (clavier virtuel, touche 172, passe par les filtres) ; `input keyevent` n'y passe pas et ne teste que le secours.
+- Activer par adb : `settings put secure enabled_accessibility_services "com.yourwebsquad.catapultv/com.catapultv.HomeButtonService"` (+ `accessibility_enabled 1`). Ne pas écraser les autres services déjà dans la liste (Sony : `flar2.homebutton/a.i`). Sur le Chromecast, le service reste actif après `install -r`.
 
 ## Barre du haut (étape 3, faite)
 - Météo : `WeatherRepository.load(cityId)`, page ville `on-69` par défaut, rechargée toutes les 30 min (nouvel essai au bout de 5 min en cas d'échec). Emoji selon le code d'icône. Mention « Données Environnement Canada - [ville] ». La ville sera réglable plus tard (étape 6) : il suffira de passer un autre `cityId` à `TopBar`.

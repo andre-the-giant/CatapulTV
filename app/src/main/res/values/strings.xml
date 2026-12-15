@@ -1,5 +1,5 @@
 <resources>
     <string name="app_name">CatapulTV</string>
     <string name="home_service_label">CatapulTV — touche Home</string>
-    <string name="home_service_description">Ramène CatapulTV quand on appuie sur Home, à la place de l\'accueil Google TV. Ne lit pas le contenu de l\'écran.</string>
+    <string name="home_service_description">Ouvre CatapulTV quand on appuie sur Home et quand la télé démarre, à la place de l\'accueil Google TV. Ne réagit qu\'à la touche Home et ne lit pas le contenu de l\'écran.</string>
 </resources>

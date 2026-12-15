@@ -39,6 +39,9 @@ import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import com.catapultv.BuildConfig
+import com.catapultv.data.BootSetting
+import com.catapultv.data.homeServiceEnabled
 import com.catapultv.data.loadCities
 import com.catapultv.data.youtube.YouTubeAccount
 
@@ -79,6 +82,9 @@ fun SettingsScreen(
     val cityName = remember(cityId) { cityId?.let { id -> loadCities(context).firstOrNull { it.id == id }?.name ?: id } }
     var confirmLogout by remember { mutableStateOf(false) }      // YouTube : deux OK pour déconnecter
     var confirmPlexLogout by remember { mutableStateOf(false) }  // Plex : pareil
+    val homeService = remember { homeServiceEnabled(context) }
+    val bootSetting = remember { BootSetting(context) }
+    var openOnBoot by remember { mutableStateOf(bootSetting.enabled) }
     var current by remember { mutableIntStateOf(focusedEntry) }
     BackHandler(onBack = onClose)
 
@@ -145,6 +151,13 @@ fun SettingsScreen(
             onClick = onOnboarding,
         ),
         SettingsItem(
+            MenuIcon.POWER, "Ouvrir au démarrage", if (openOnBoot) "Oui" else "Non",
+            if (!homeService) "Demande le service « CatapulTV — touche Home », à activer dans Accueil guidé."
+            else if (openOnBoot) "CatapulTV s'ouvre quand la télé démarre. OK pour laisser l'accueil Google TV."
+            else "L'accueil Google TV s'affiche quand la télé démarre. OK pour ouvrir CatapulTV à la place.",
+            onClick = { openOnBoot = !openOnBoot; bootSetting.enabled = openOnBoot },
+        ),
+        SettingsItem(
             MenuIcon.TV, "Réglages de la télé", "Android",
             "Réseau, image, son, applis… Les réglages Android de la télé.",
             onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) } },
@@ -161,7 +174,7 @@ fun SettingsScreen(
         Column(Modifier.width(440.dp).fillMaxHeight()) {
             Text("Réglages", fontSize = 34.sp, fontWeight = FontWeight.SemiBold, color = MenuText)
             Spacer(Modifier.height(4.dp))
-            Text("CatapulTV", fontSize = 15.sp, color = MenuTextFaint)
+            Text("CatapulTV ${BuildConfig.VERSION_NAME} · Your Web Squad", fontSize = 15.sp, color = MenuTextFaint)
             Spacer(Modifier.height(22.dp))
             Column(
                 Modifier.verticalScroll(rememberScrollState()).padding(vertical = 6.dp, horizontal = 6.dp),

@@ -79,7 +79,7 @@ fun SettingsIcon(color: Color, size: Dp = 22.dp) {
 // --- Icônes des réglages (trait fin, angles droits) ---
 
 /** Les icônes des entrées des réglages. */
-enum class MenuIcon { APPS, ROWS, PLEX, YOUTUBE, CITY, GUIDE, TV, REMOTE }
+enum class MenuIcon { APPS, ROWS, PLEX, YOUTUBE, CITY, GUIDE, POWER, TV, REMOTE }
 
 @Composable
 fun MenuIconView(icon: MenuIcon, color: Color, size: Dp = 22.dp) {
@@ -129,6 +129,14 @@ fun MenuIconView(icon: MenuIcon, color: Color, size: Dp = 22.dp) {
                 drawRect(color, topLeft = Offset(s * 0.22f, s * 0.12f), size = Size(s * 0.2f, s * 0.2f))
                 drawRect(color, topLeft = Offset(s * 0.42f, s * 0.32f), size = Size(s * 0.2f, s * 0.2f))
                 drawRect(color, topLeft = Offset(s * 0.62f, s * 0.12f), size = Size(s * 0.2f, s * 0.2f))
+            }
+            // Marche/arrêt : cercle ouvert en haut et trait.
+            MenuIcon.POWER -> {
+                drawArc(
+                    color, startAngle = -55f, sweepAngle = 290f, useCenter = false,
+                    topLeft = Offset(s * 0.16f, s * 0.2f), size = Size(s * 0.68f, s * 0.68f), style = stroke,
+                )
+                drawLine(color, Offset(s * 0.5f, s * 0.1f), Offset(s * 0.5f, s * 0.48f), w, StrokeCap.Square)
             }
             // Téléviseur sur pied.
             MenuIcon.TV -> {
