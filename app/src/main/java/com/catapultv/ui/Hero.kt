@@ -1,5 +1,10 @@
 package com.catapultv.ui
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Row
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import com.catapultv.data.AppArtCache
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -85,6 +90,10 @@ fun Hero(item: MediaItem?, direction: Int, modifier: Modifier = Modifier) {
     LaunchedEffect(item?.id) {
         title = null
         val current = item ?: return@LaunchedEffect
+        // Appli avec un logo : rien ici (son logo est en grand à la place de l'image) ; sans logo, son nom.
+        current.appPackage?.let { pkg ->
+            if (withContext(Dispatchers.Default) { AppArtCache.hasLogo(context, pkg) }) return@LaunchedEffect
+        }
         val logo = current.logoUrl?.let { url ->
             withTimeoutOrNull(2_000) {
                 val result = SingletonImageLoader.get(context).execute(ImageRequest.Builder(context).data(url).build())
@@ -120,7 +129,7 @@ fun Hero(item: MediaItem?, direction: Int, modifier: Modifier = Modifier) {
             },
             modifier = Modifier.align(Alignment.BottomEnd).fillMaxWidth(0.42f).padding(bottom = 10.dp),
             label = "details",
-        ) { current -> if (current != null) HeroDetails(current) }
+        ) { current -> if (current != null && current.appPackage == null) HeroDetails(current) } // appli : OK suffit
     }
 }
 

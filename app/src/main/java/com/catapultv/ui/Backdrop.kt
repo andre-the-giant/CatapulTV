@@ -1,5 +1,6 @@
 package com.catapultv.ui
 
+import com.catapultv.data.AppArtCache
 import android.graphics.BitmapFactory
 import com.catapultv.R
 import android.graphics.Bitmap
@@ -104,8 +105,27 @@ class BackdropState {
         leavingArt = null
     }
 
+    /**
+     * Petites copies (÷4) en mémoire classique des fonds et images affichés, pour les bords des rangées :
+     * la puce du Chromecast (sabrina) dessine en noir un bitmap HARDWARE lu par un dégradé (ComposeShader).
+     */
+    private val edgeCopies = java.util.WeakHashMap<Bitmap, Bitmap>()
+
+    internal fun edgeCopy(bitmap: Bitmap): Bitmap = edgeCopies[bitmap] ?: bitmap
+
+    private suspend fun prepareEdges(vararg bitmaps: Bitmap?) {
+        val copies = withContext(Dispatchers.Default) {
+            bitmaps.filterNotNull().map { b ->
+                val soft = if (b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false) else b
+                b to Bitmap.createScaledBitmap(soft, b.width / 4, b.height / 4, true)
+            }
+        }
+        copies.forEach { (b, small) -> edgeCopies[b] = small }
+    }
+
     /** Le nouvel élément est prêt : son fond apparaît en fondu, son image glisse depuis le côté où l'on va. */
     internal suspend fun show(bg: Bitmap, art: Bitmap?, tint: Color, direction: Int) = coroutineScope {
+        prepareEdges(bg, art)
         this@BackdropState.tint = tint
         previousBg = currentBg
         currentBg = bg
@@ -165,7 +185,11 @@ fun Backdrop(item: MediaItem?, state: BackdropState, direction: Int, modifier: M
         if (source == null) {
             val color = item?.color ?: DefaultTint
             val baked = withContext(Dispatchers.Default) {
-                Triple(bakeBackground(color.dim(0.7f), color.dim(0.3f)), fadeEdges(defaultArt(context)), color.dim(0.3f))
+                // Appli : son logo en grand, en blanc, à la place de la mire, sur le fond aux couleurs de sa marque.
+                val app = item?.appPackage
+                val art = if (app != null) AppArtCache.bigLogo(context, app)?.let { it.copy(Bitmap.Config.HARDWARE, false) ?: it }
+                else fadeEdges(defaultArt(context))
+                Triple(bakeBackground(color.dim(0.7f), color.dim(0.3f)), art, color.dim(0.3f))
             }
             MenuBackdrop.remember(baked.first, baked.second)
             state.show(baked.first, baked.second, baked.third, direction)
@@ -237,11 +261,12 @@ fun DrawScope.drawBackdropEdges(state: BackdropState, origin: Offset, fade: Floa
         with(state) {
             layers().forEach { layer ->
                 val r = layer.rect()
-                edgeMatrix.setScale(r.width / layer.bitmap.width, r.height / layer.bitmap.height)
+                val bitmap = state.edgeCopy(layer.bitmap) // petite copie, jamais HARDWARE (voir edgeCopies)
+                edgeMatrix.setScale(r.width / bitmap.width, r.height / bitmap.height)
                 edgeMatrix.postTranslate(r.left - origin.x, r.top - origin.y)
                 // Hors de l'image du film : transparent (TileMode.DECAL), pour ne pas étirer ses bords.
                 val mode = if (layer.art) Shader.TileMode.DECAL else Shader.TileMode.CLAMP
-                val background = BitmapShader(layer.bitmap, mode, mode).apply { setLocalMatrix(edgeMatrix) }
+                val background = BitmapShader(bitmap, mode, mode).apply { setLocalMatrix(edgeMatrix) }
                 edgePaint.alpha = (layer.alpha * 255).toInt()
                 edgePaint.shader = ComposeShader(
                     background, LinearGradient(0f, 0f, fade, 0f, opaque, 0, Shader.TileMode.CLAMP), PorterDuff.Mode.DST_IN,

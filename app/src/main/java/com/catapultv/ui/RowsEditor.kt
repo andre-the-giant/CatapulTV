@@ -1,5 +1,10 @@
 package com.catapultv.ui
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,6 +41,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -200,6 +206,51 @@ internal fun RequestInitialFocus(target: FocusRequester) {
             if (runCatching { target.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
         }
     }
+}
+
+/**
+ * Écran de réglage pendant le chargement de ses données (bibliothèques Plex, applis installées) : même cadre,
+ * lignes grisées qui pulsent à gauche, carrés d'attente et [message] à droite. Affiché tout de suite après OK.
+ */
+@Composable
+fun EditorLoadingScreen(title: String, message: String) {
+    BackHandler {} // Quelques secondes : rien à annuler, et Retour ne doit pas quitter l'accueil guidé.
+    val pulse = rememberInfiniteTransition(label = "editor-loading")
+    val phase by pulse.animateFloat(
+        initialValue = 0f, targetValue = 3f,
+        animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Restart), label = "editor-loading-phase",
+    )
+    EditorFrame(
+        title = title,
+        hint = message,
+        leftWidth = NameColumn + ChoiceColumn * 3,
+        left = {
+            Spacer(Modifier.height(14.dp))
+            listOf(0.45f, 0.8f, 0.7f, 0.85f, 0.45f, 0.75f, 0.6f, 0.8f).forEach { widthFraction ->
+                Box(
+                    Modifier.padding(vertical = 9.dp).fillMaxWidth(widthFraction).height(24.dp)
+                        .graphicsLayer { alpha = 0.6f + 0.4f * kotlin.math.abs(1.5f - phase) / 1.5f }
+                        .background(Glass)
+                )
+            }
+        },
+        right = {
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Trois carrés qui s'allument tour à tour (angles droits, couleur d'accent).
+                repeat(3) { i ->
+                    Box(
+                        Modifier.size(12.dp)
+                            .graphicsLayer { alpha = if (phase.toInt() == i) 1f else 0.25f }
+                            .background(Accent)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Spacer(Modifier.width(6.dp))
+                Text("Chargement…", fontSize = 18.sp, color = MenuText)
+            }
+        },
+    )
 }
 
 /** Cadre commun des écrans de réglage : titre, aide, colonne de choix à gauche, liste ordonnée à droite. */

@@ -79,7 +79,7 @@ fun SettingsIcon(color: Color, size: Dp = 22.dp) {
 // --- Icônes des réglages (trait fin, angles droits) ---
 
 /** Les icônes des entrées des réglages. */
-enum class MenuIcon { APPS, ROWS, PLEX, YOUTUBE, CITY, GUIDE, TV }
+enum class MenuIcon { APPS, ROWS, PLEX, YOUTUBE, CITY, GUIDE, TV, REMOTE }
 
 @Composable
 fun MenuIconView(icon: MenuIcon, color: Color, size: Dp = 22.dp) {
@@ -135,6 +135,23 @@ fun MenuIconView(icon: MenuIcon, color: Color, size: Dp = 22.dp) {
                 box(0.08f, 0.14f, 0.84f, 0.54f)
                 drawLine(color, Offset(s * 0.5f, s * 0.68f), Offset(s * 0.5f, s * 0.82f), w, StrokeCap.Square)
                 drawLine(color, Offset(s * 0.3f, s * 0.84f), Offset(s * 0.7f, s * 0.84f), w, StrokeCap.Square)
+            }
+            // Télécommande : boîtier, pavé directionnel en losange, touche Home (maison) et deux touches.
+            MenuIcon.REMOTE -> {
+                box(0.3f, 0.04f, 0.4f, 0.92f)
+                val pad = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(s * 0.5f, s * 0.13f); lineTo(s * 0.62f, s * 0.27f); lineTo(s * 0.5f, s * 0.41f)
+                    lineTo(s * 0.38f, s * 0.27f); close()
+                }
+                drawPath(pad, color, style = stroke)
+                drawRect(color, topLeft = Offset(s * 0.47f, s * 0.24f), size = Size(s * 0.06f, s * 0.06f))
+                val home = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(s * 0.5f, s * 0.5f); lineTo(s * 0.6f, s * 0.58f); lineTo(s * 0.6f, s * 0.68f)
+                    lineTo(s * 0.4f, s * 0.68f); lineTo(s * 0.4f, s * 0.58f); close()
+                }
+                drawPath(home, color)
+                drawRect(color, topLeft = Offset(s * 0.4f, s * 0.76f), size = Size(s * 0.07f, s * 0.07f))
+                drawRect(color, topLeft = Offset(s * 0.53f, s * 0.76f), size = Size(s * 0.07f, s * 0.07f))
             }
         }
     }

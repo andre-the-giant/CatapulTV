@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -27,6 +28,7 @@ import com.catapultv.data.DeviceLogin
 fun DeviceLoginScreen(title: String, login: DeviceLogin, hint: String, onCancel: () -> Unit) {
     BackHandler(onBack = onCancel)
     Box(Modifier.fillMaxSize().menuBackground(), contentAlignment = Alignment.Center) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
         Column(
             Modifier.width(640.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -60,6 +62,19 @@ fun DeviceLoginScreen(title: String, login: DeviceLogin, hint: String, onCancel:
             Spacer(Modifier.height(28.dp))
             Text("Retour pour annuler", fontSize = 13.sp, color = TextSecondary.copy(alpha = 0.6f))
         }
+        // Code QR : le téléphone ouvre directement la page (Plex : connexion sans saisir de code).
+        if (login.code != null && login.qrUrl != null) {
+            Spacer(Modifier.width(56.dp))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                QrCode(login.qrUrl, 220.dp)
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Ou scanne ce code\navec ton téléphone",
+                    fontSize = 16.sp, color = TextSecondary, textAlign = TextAlign.Center,
+                )
+            }
+        }
+      }
     }
 }
 

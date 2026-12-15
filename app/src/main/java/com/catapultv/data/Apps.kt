@@ -2,10 +2,14 @@ package com.catapultv.data
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.core.graphics.drawable.toBitmap
 import androidx.palette.graphics.Palette
 import kotlinx.coroutines.Dispatchers
@@ -34,39 +38,35 @@ fun installedApps(context: Context): List<AppInfo> {
 class AppsStore(context: Context) {
     private val prefs = context.getSharedPreferences("apps", Context.MODE_PRIVATE)
 
-    /** Paquets choisis, dans l'ordre. null = jamais choisis (on propose [DEFAULTS] installées). */
+    /** Paquets choisis, dans l'ordre. null = jamais choisis. */
     var packages: List<String>?
         get() = prefs.getString(KEY_PACKAGES, null)?.let { raw ->
             runCatching { JSONArray(raw).let { arr -> List(arr.length()) { arr.getString(it) } } }.getOrNull()
         }
         set(value) = prefs.edit().putString(KEY_PACKAGES, value?.let { JSONArray(it).toString() }).apply()
 
-    /** Les applis à afficher : le choix enregistré, sinon les applis connues installées. */
-    fun packagesOrDefault(installed: Collection<String>): List<String> =
-        packages ?: DEFAULTS.filter { it in installed }
+    /** Les applis à afficher : seulement celles que l'utilisateur a choisies (aucune par défaut). */
+    fun chosen(installed: Collection<String>): List<String> =
+        packages.orEmpty().filter { it in installed }
 
     companion object {
         private const val KEY_PACKAGES = "packages"
-
-        /** Proposées tant que rien n'a été choisi, si elles sont installées. */
-        val DEFAULTS = listOf(
-            "com.netflix.ninja",                       // Netflix
-            "com.amazon.amazonvideo.livingroom",       // Prime Video
-            "com.disney.disneyplus",                   // Disney+
-            "ca.bellmedia.cravetv",                    // Crave
-            "com.apple.atve.androidtv.appletv",        // Apple TV
-            "com.google.android.youtube.tv",           // YouTube
-            "com.plexapp.android",                     // Plex
-            "com.spotify.tv.android",                  // Spotify
-        )
     }
 }
 
 /**
- * Image d'une appli : sa bannière TV (16:9) si elle en a une, sinon son icône.
- * [color] : couleur dominante, pour le fond de l'accueil (calculée à la première demande).
+ * Image d'une appli : sa bannière TV (16:9) si elle en a une, sinon son icône ; [icon] : son icône carrée,
+ * à bords francs (rangée « Applis »). [color] : couleur dominante, pour le fond de l'accueil (calculée à la première demande).
  */
-class AppArt(val image: ImageBitmap, val ratio: Float, val isBanner: Boolean, private val bitmap: android.graphics.Bitmap) {
+class AppArt(
+    val image: ImageBitmap,
+    val ratio: Float,
+    val isBanner: Boolean,
+    private val bitmap: android.graphics.Bitmap,
+    val icon: ImageBitmap,
+    /** Symbole blanc sans fond pour la vitrine : logo de marque (Simple Icons), sinon symbole monochrome Android ; sinon null. */
+    val glyph: ImageBitmap?,
+) {
     val color: Color by lazy {
         val palette = Palette.from(bitmap).maximumColorCount(16).generate()
         val swatch = palette.vibrantSwatch ?: palette.darkVibrantSwatch ?: palette.dominantSwatch
@@ -93,10 +93,67 @@ object AppArtCache {
         val drawable = banner ?: pm.getApplicationIcon(packageName)
         val w = drawable.intrinsicWidth.takeIf { it > 0 } ?: 320
         val h = drawable.intrinsicHeight.takeIf { it > 0 } ?: 180
-        val height = 240 // assez de pixels pour les tuiles
+        val height = 320 // assez de pixels pour la vitrine (logo à la place du titre)
         val bitmap = drawable.toBitmap((height * w.toFloat() / h).toInt(), height)
-        AppArt(bitmap.asImageBitmap(), w.toFloat() / h, banner != null, bitmap)
+        val appIcon = pm.getApplicationIcon(packageName)
+        val icon = squareIcon(appIcon, ICON_PX)
+        val glyph = BrandLogos.brand(packageName)?.let { BrandLogos.render(it, GLYPH_PX) } ?: monochrome(appIcon)
+        AppArt(bitmap.asImageBitmap(), w.toFloat() / h, banner != null, bitmap, icon.asImageBitmap(), glyph?.asImageBitmap())
     }.getOrNull()
+
+    private const val ICON_PX = 160
+    private const val GLYPH_PX = 192
+
+    /**
+     * Logo de l'appli en grand pour la vitrine, à la place de l'image (la mire) : logo de marque ou symbole
+     * monochrome, en blanc, centré dans une image aux proportions de l'emplacement (1000×562, transparente).
+     * null si l'appli n'a ni l'un ni l'autre (son nom s'écrit alors à la place du titre). Préparé hors affichage.
+     */
+    fun bigLogo(context: Context, packageName: String): Bitmap? = runCatching {
+        val size = 300
+        val logo = BrandLogos.brand(packageName)?.let { BrandLogos.render(it, size) }
+            ?: monochrome(context.packageManager.getApplicationIcon(packageName), size)
+            ?: return null
+        Bitmap.createBitmap(1000, 562, Bitmap.Config.ARGB_8888).also {
+            // Centré dans l'espace libre entre la barre du haut et la rangée « Applis » : l'emplacement couvre les
+            // 2/3 du haut de l'écran (562 px ici pour 360 dp), cet espace va de ~62 dp à ~332 dp, milieu ~197 dp.
+            Canvas(it).drawBitmap(logo, (1000 - size) / 2f, 562f * 197f / 360f - size / 2f,
+                android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply { alpha = 235 })
+        }
+    }.getOrNull()
+
+    /** L'appli a-t-elle un logo pour la vitrine ([bigLogo]) ? Sinon son nom s'écrit à la place du titre. */
+    fun hasLogo(context: Context, packageName: String): Boolean = get(context, packageName)?.glyph != null
+
+    /**
+     * Symbole monochrome de l'icône adaptative (icônes « à thème » d'Android 13), teinté en blanc ; null si l'appli
+     * n'en fournit pas. Calque de 108 unités dont 72 visibles : agrandi de 1,5 et centré.
+     */
+    private fun monochrome(drawable: Drawable, px: Int = GLYPH_PX): Bitmap? {
+        val layer = (drawable as? AdaptiveIconDrawable)?.monochrome?.mutate() ?: return null
+        layer.colorFilter = android.graphics.PorterDuffColorFilter(android.graphics.Color.WHITE, android.graphics.PorterDuff.Mode.SRC_IN)
+        return Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888).also {
+            val inset = px / 4
+            layer.setBounds(-inset, -inset, px + inset, px + inset)
+            layer.draw(Canvas(it))
+        }
+    }
+
+    /**
+     * Icône carrée sans le masque arrondi du système : pour une icône adaptative, on dessine son fond et son
+     * premier plan nus (calques de 108 unités dont 72 visibles : agrandis de 1,5 et centrés).
+     */
+    private fun squareIcon(drawable: Drawable, px: Int): Bitmap {
+        if (drawable !is AdaptiveIconDrawable) return drawable.toBitmap(px, px)
+        val bitmap = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val inset = px / 4
+        listOfNotNull(drawable.background, drawable.foreground).forEach {
+            it.setBounds(-inset, -inset, px + inset, px + inset)
+            it.draw(canvas)
+        }
+        return bitmap
+    }
 }
 
 /** La rangée « Applis » : une tuile par appli choisie (toutes d'un coup, pas de pages). */
@@ -114,7 +171,9 @@ class AppsSource(private val context: Context, private val packages: List<String
                     meta = "Application",
                     summary = "Appuie sur OK pour ouvrir $label.",
                     credits = "",
-                    color = art?.color ?: Color(0xFF1C1C24),
+                    // Couleur de la marque si on la connaît (sauf les marques noires), sinon celle de la bannière.
+                    color = BrandLogos.brand(pkg)?.color?.let { Color(it) }?.takeIf { it.luminance() > 0.03f }
+                        ?: art?.color ?: Color(0xFF1C1C24),
                     appPackage = pkg,
                 )
             }

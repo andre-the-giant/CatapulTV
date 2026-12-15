@@ -74,7 +74,8 @@ class AppsEditorState(
 }
 
 /** Écran de connexion (Plex, YouTube) : le code à saisir sur [url], ou un message d'attente / d'erreur. */
-data class DeviceLogin(val code: String?, val url: String, val message: String)
+/** [qrUrl] : adresse du code QR (connexion depuis le téléphone), null s'il n'y en a pas. */
+data class DeviceLogin(val code: String?, val url: String, val message: String, val qrUrl: String? = null)
 
 /** Issue d'une tentative de connexion à Plex avec un jeton. */
 private enum class PlexConnect { OK, REVOKED, UNREACHABLE }
@@ -99,6 +100,9 @@ class HomeRows(context: Context) {
 
     /** Écran « Rangées de l'accueil » à afficher à la place de l'accueil, ou null. */
     var editor by mutableStateOf<RowsEditorState?>(null)
+
+    /** Écran de réglage en cours de chargement : (titre, message), affiché avant [editor] ou [appsEditor]. */
+    var editorLoading by mutableStateOf<Pair<String, String>?>(null)
         private set
 
     /** Écran « Applis de l'accueil » à afficher à la place de l'accueil, ou null. */
@@ -213,11 +217,14 @@ class HomeRows(context: Context) {
     /** Ouvre « Applis de l'accueil » (Réglages), puis enregistre le choix et refait l'accueil. */
     suspend fun editApps() {
         if (appsEditor != null || editor != null) return
-        val installed = withContext(Dispatchers.Default) {
-            installedApps(context).also { apps -> apps.forEach { AppArtCache.get(context, it.packageName) } }
-        }
+        editorLoading = "Applis de l'accueil" to "Lecture des applis installées sur la télé…"
+        val installed = try {
+            withContext(Dispatchers.Default) {
+                installedApps(context).also { apps -> apps.forEach { AppArtCache.get(context, it.packageName) } }
+            }
+        } finally { editorLoading = null }
         val byPackage = installed.associateBy { it.packageName }
-        val current = appsStore.packagesOrDefault(byPackage.keys).mapNotNull(byPackage::get)
+        val current = appsStore.chosen(byPackage.keys).mapNotNull(byPackage::get)
         val done = CompletableDeferred<List<String>>()
         appsEditor = AppsEditorState(installed, current) { done.complete(it) }
         val packages = try { done.await() } finally { appsEditor = null }
@@ -246,7 +253,7 @@ class HomeRows(context: Context) {
                     delay(30_000)
                     continue
                 }
-                youtubeLogin = DeviceLogin(code.userCode, code.url, "")
+                youtubeLogin = DeviceLogin(code.userCode, code.url, "", qrUrl = code.url.let { if (it.startsWith("http")) it else "https://$it" })
                 if (youtube.awaitLogin(code)) break
             }
         } finally {
@@ -282,7 +289,7 @@ class HomeRows(context: Context) {
     private fun publish() {
         val installed = context.packageManager.getInstalledPackages(0).map { it.packageName }.toSet()
         val apps = HomeRow(
-            "Applis", "Applis", "", AppsSource(context, appsStore.packagesOrDefault(installed)), RowKind.APPS,
+            "Applis", "Applis", "", AppsSource(context, appsStore.chosen(installed)), RowKind.APPS,
         )
         val ordered = listOfNotNull(messageRow, apps) + mediaRows
         rows = ordered.map(::RowState)
@@ -290,12 +297,14 @@ class HomeRows(context: Context) {
 
     /** Ouvre l'écran « Rangées de l'accueil » et attend que l'utilisateur ait terminé. */
     private suspend fun chooseRows(initial: List<RowSpec>): List<RowSpec> {
-        showMessage("Chargement", "Lecture des bibliothèques Plex et des playlists YouTube…")
-        val (plex, yt) = coroutineScope {
-            val plex = async { session?.catalog() ?: emptyList() }
-            val yt = async { youtubeCatalog() }
-            plex.await() to yt.await()
-        }
+        editorLoading = "Rangées de l'accueil" to "Lecture des bibliothèques Plex et des playlists YouTube…"
+        val (plex, yt) = try {
+            coroutineScope {
+                val plex = async { session?.catalog() ?: emptyList() }
+                val yt = async { youtubeCatalog() }
+                plex.await() to yt.await()
+            }
+        } finally { editorLoading = null }
         val done = CompletableDeferred<List<RowSpec>>()
         val plexNote = when {
             session == null -> "Compte non connecté : Réglages > Compte Plex"
@@ -335,11 +344,13 @@ class HomeRows(context: Context) {
                 delay(RETRY_MS)
                 continue
             }
-            plexLogin = DeviceLogin(pin.code, "https://plex.tv/link", "")
+            // Deuxième code, long, pour le code QR (page de connexion de Plex) ; facultatif.
+            val strong = try { api.createPin(strong = true) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            plexLogin = DeviceLogin(pin.code, "https://plex.tv/link", "", strong?.let(api::authUrl))
             val deadline = System.currentTimeMillis() + pin.expiresInSeconds * 1000L
             while (System.currentTimeMillis() < deadline) {
                 delay(2_000)
-                val token = runCatching { api.pinToken(pin.id) }.getOrNull()
+                val token = listOfNotNull(pin, strong).firstNotNullOfOrNull { p -> runCatching { api.pinToken(p.id) }.getOrNull() }
                 if (token != null) return token
             }
         }

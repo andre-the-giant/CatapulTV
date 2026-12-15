@@ -87,6 +87,7 @@ import coil3.compose.AsyncImage
 import com.catapultv.data.AppArt
 import com.catapultv.data.AppArtCache
 import com.catapultv.data.MediaItem
+import androidx.compose.foundation.layout.wrapContentWidth
 import com.catapultv.data.RowKind
 import com.catapultv.data.RowState
 import kotlinx.coroutines.launch
@@ -96,8 +97,7 @@ private val PosterHeight = 165.dp
 private val LogoHeight = PosterHeight / 2
 private val WideHeight = 118.dp // miniatures de vidéos (16:9)
 private val WideWidth = WideHeight * 16 / 9
-private val AppTileHeight = 100.dp
-private val AppTileWidth = AppTileHeight * 16 / 9
+private val AppIconSize = 64.dp // rangée « Applis » : petites icônes carrées, bien distinctes des affiches
 private val CardShape = RectangleShape
 
 /** Une rangée : tuile logo de l'appli (avec les infos de la rangée dessous), puis les affiches (chargées par pages). */
@@ -132,6 +132,7 @@ fun MediaRow(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.Top, // logo aligné sur le haut des affiches, infos de la rangée dessous
                 modifier = Modifier
+                    .fillMaxWidth() // bords fondus aux bords de l'écran, même avec peu d'éléments
                     // Retour : revient à la première affiche de la rangée (si on n'y est pas déjà).
                     .onPreviewKeyEvent { ev ->
                         if (ev.key != Key.Back || focusedIndex <= 0 || firstItemFocusRequester == null)
@@ -164,7 +165,8 @@ fun MediaRow(
                 }
                 // Squelette pendant le chargement : cartes de la taille exacte des vraies, pour que la rangée
                 // ne change pas de hauteur quand les éléments arrivent (sinon la rangée sélectionnée se décale).
-                if (state.isLoading) items(SKELETON_COUNT, key = { "skeleton-$it" }) {
+                // (Pas pour la rangée « Applis » : elle se charge instantanément.)
+                if (state.isLoading && row.kind != RowKind.APPS) items(SKELETON_COUNT, key = { "skeleton-$it" }) {
                     SkeletonCard(row.kind, row.wide)
                 }
                 itemsIndexed(state.items, key = { _, it -> it.id }) { index, item ->
@@ -206,7 +208,7 @@ private fun SkeletonCard(kind: RowKind, wide: Boolean) {
         animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "skeleton-alpha",
     )
     val size = when {
-        kind == RowKind.APPS -> Modifier.size(AppTileWidth, AppTileHeight)
+        kind == RowKind.APPS -> Modifier.size(AppIconSize)
         wide -> Modifier.size(WideWidth, WideHeight)
         else -> Modifier.size(PosterWidth, PosterHeight)
     }
@@ -260,21 +262,33 @@ private fun PosterCard(item: MediaItem, wide: Boolean, onClick: () -> Unit, onFo
     }
 }
 
-/** Tuile d'appli (rangée « Applis ») : bannière 16:9, OK lance l'appli. */
+/**
+ * Appli de la rangée « Applis » : petite icône carrée (un « dock »), sans nom (son logo est en grand dans la
+ * vitrine). OK lance l'appli.
+ */
 @Composable
 private fun AppTile(item: MediaItem, onClick: () -> Unit, onFocused: () -> Unit, modifier: Modifier) {
-    Card(
-        onClick = onClick,
-        modifier = modifier
-            .size(AppTileWidth, AppTileHeight)
-            .onFocusChanged { if (it.isFocused) onFocused() },
-        shape = CardDefaults.shape(CardShape),
-        scale = CardDefaults.scale(focusedScale = 1.08f),
-        border = CardDefaults.border(
-            focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = CardShape),
-        ),
-    ) {
-        AppArtwork(item.appPackage ?: "", item.title)
+    val context = LocalContext.current
+    val art = remember(item.appPackage) { item.appPackage?.let { AppArtCache.get(context, it) } }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Card(
+            onClick = onClick,
+            modifier = modifier
+                .size(AppIconSize)
+                .onFocusChanged { if (it.isFocused) onFocused() },
+            shape = CardDefaults.shape(CardShape),
+            scale = CardDefaults.scale(focusedScale = 1.12f),
+            border = CardDefaults.border(
+                focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = CardShape),
+            ),
+            colors = CardDefaults.colors(containerColor = Color.Transparent),
+        ) {
+            if (art != null) {
+                Image(art.icon, contentDescription = item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                AppArtwork(item.appPackage ?: "", item.title)
+            }
+        }
     }
 }
 

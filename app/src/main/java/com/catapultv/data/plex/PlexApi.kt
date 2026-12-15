@@ -40,7 +40,7 @@ data class PlexConnection(val serverId: String, val uri: String, val token: Stri
 data class PlexSection(val key: String, val title: String, val type: String) // type : movie, show, artist, photo
 
 /** Appels à plex.tv et aux serveurs Plex. Réponses en JSON. */
-class PlexApi(private val clientId: String) {
+class PlexApi(val clientId: String) {
 
     private fun headers(token: String?) = buildMap {
         put("Accept", "application/json")
@@ -78,8 +78,9 @@ class PlexApi(private val clientId: String) {
 
     // --- Connexion par code (plex.tv/link) ---
 
-    suspend fun createPin(): PlexPin {
-        val o = JSONObject(request("$PLEX_TV/pins?strong=false", method = "POST"))
+    /** [strong] : code long pour la page de connexion de Plex (code QR) ; sinon code court pour plex.tv/link. */
+    suspend fun createPin(strong: Boolean = false): PlexPin {
+        val o = JSONObject(request("$PLEX_TV/pins?strong=$strong", method = "POST"))
         return PlexPin(o.getLong("id"), o.getString("code"), o.optInt("expiresIn", 900))
     }
 
@@ -88,6 +89,12 @@ class PlexApi(private val clientId: String) {
         val o = JSONObject(request("$PLEX_TV/pins/$id"))
         return if (o.isNull("authToken")) null else o.getString("authToken").ifBlank { null }
     }
+
+    /** Page de connexion de Plex liée au code long [pin] : ouverte par le code QR, elle jumelle la télé sans rien saisir. */
+    fun authUrl(pin: PlexPin): String =
+        "https://app.plex.tv/auth#?clientID=${URLEncoder.encode(clientId, "UTF-8")}" +
+            "&code=${URLEncoder.encode(pin.code, "UTF-8")}" +
+            "&context%5Bdevice%5D%5Bproduct%5D=CatapulTV"
 
     // --- Serveurs ---
 

@@ -91,6 +91,7 @@ fun HomeScreen() {
     val launchAction = { action: suspend () -> Unit -> actionJob = scope.launch { action() } }
     var settingsEntry by remember { mutableIntStateOf(0) } // dernière entrée sélectionnée dans les réglages
     // Écrans de réglage à la place de l'accueil (choix des rangées, des applis, connexions).
+    homeRows.editorLoading?.let { (title, message) -> EditorLoadingScreen(title, message); return }
     homeRows.editor?.let { RowsEditorScreen(it); return }
     homeRows.appsEditor?.let { AppsEditorScreen(it); return }
     // Retour pendant une connexion : on revient à l'écran d'où l'on vient (accueil guidé ou réglages).
@@ -223,8 +224,9 @@ fun HomeScreen() {
                 LazyColumn(
                     state = listState,
                     userScrollEnabled = false,
-                    // Marge en bas pour que même la dernière rangée puisse se caler en haut.
-                    contentPadding = PaddingValues(bottom = RowsAreaHeight - RowHeight),
+                    // Marge en bas pour que la dernière rangée, même moins haute qu'une rangée d'affiches (YouTube,
+                    // applis), puisse se caler en haut. Sans risque : le défilement est toujours commandé.
+                    contentPadding = PaddingValues(bottom = RowsAreaHeight),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(RowsAreaHeight)

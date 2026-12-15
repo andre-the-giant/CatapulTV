@@ -53,6 +53,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Surface
@@ -97,12 +98,10 @@ fun OnboardingScreen(
             state, "Applis de l'accueil",
             listOf(
                 "La première rangée de l'accueil ouvre tes applis d'un seul OK.",
-                "CatapulTV propose celles qu'il trouve (Netflix, Prime Video, YouTube, Plex…). " +
-                    "Tu peux choisir les tiennes et leur ordre.",
+                "Choisis celles que tu veux y voir (Netflix, Prime Video, YouTube, Plex…) et leur ordre.",
             ),
             buttons = listOf(
                 "Choisir les applis" to { launch { homeRows.editApps(); state.next() } },
-                "Garder celles proposées" to state::next,
             ),
         )
         OnboardingStep.PLEX -> if (homeRows.plexConnected) StepFrame(
@@ -173,11 +172,14 @@ private fun StepFrame(
     paragraphs: List<String>,
     buttons: List<Pair<String, () -> Unit>>,
     note: String? = null,
+    titleSize: TextUnit = 34.sp,
+    lead: @Composable ColumnScope.() -> Unit = {},
     extra: @Composable ColumnScope.() -> Unit = {},
 ) {
     val firstButton = remember(state.step) { FocusRequester() }
     RequestInitialFocus(firstButton)
-    StepColumn(state, title) {
+    StepColumn(state, title, titleSize) {
+        lead()
         paragraphs.forEach {
             Text(it, fontSize = 20.sp, color = Color.White, lineHeight = 28.sp)
             Spacer(Modifier.height(12.dp))
@@ -194,14 +196,19 @@ private fun StepFrame(
 
 /** Fond, marges, « Étape n sur 7 » et titre ; le contenu en dessous, sur une colonne lisible. */
 @Composable
-private fun StepColumn(state: OnboardingState, title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun StepColumn(
+    state: OnboardingState,
+    title: String,
+    titleSize: TextUnit = 34.sp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(
         Modifier.fillMaxSize().menuBackground()
             .padding(horizontal = Safe.horizontal + 40.dp, vertical = Safe.vertical + 24.dp)
     ) {
         StepProgress(state)
         Spacer(Modifier.height(20.dp))
-        Text(title, fontSize = 34.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+        Text(title, fontSize = titleSize, fontWeight = FontWeight.SemiBold, color = Color.White)
         Spacer(Modifier.height(18.dp))
         Column(Modifier.width(720.dp), content = content)
     }
@@ -262,14 +269,25 @@ private fun HomeKeyStep(state: OnboardingState) {
             delay(1_000)
         }
     }
+    // Premier écran de l'appli : d'abord la bienvenue en grand, puis ce qu'on règle (télécommande + touche Home).
     StepFrame(
-        state, "Touche Home",
+        state, "Bienvenue dans CatapulTV",
         listOf(
-            "Bienvenue dans CatapulTV ! Commençons par le seul réglage de la télé dont l'appli a besoin.",
-            "Sur cette télé, la touche Home ouvre l'accueil Google TV. Pour qu'elle ramène CatapulTV, active le " +
-                "service d'accessibilité « CatapulTV — touche Home ». Il ne lit rien à l'écran : il remarque seulement " +
-                "que l'accueil Google TV s'ouvre, et rouvre CatapulTV à sa place.",
+            "Sur cette télé, la touche Home de la télécommande ouvre l'accueil Google TV. Pour qu'elle ouvre " +
+                "CatapulTV à la place, active le service d'accessibilité « CatapulTV — touche Home ».",
+            "Ce service ne lit rien à l'écran : il remarque seulement que l'accueil Google TV s'ouvre, et rouvre " +
+                "CatapulTV à sa place. C'est le seul réglage de la télé dont l'appli a besoin.",
         ),
+        titleSize = 48.sp,
+        lead = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                MenuIconView(MenuIcon.REMOTE, Accent, size = 44.dp)
+                Spacer(Modifier.width(14.dp))
+                Text("Commençons par régler la touche Home", fontSize = 26.sp, fontWeight = FontWeight.SemiBold,
+                    color = Color.White)
+            }
+            Spacer(Modifier.height(16.dp))
+        },
         buttons = if (enabled) listOf("Continuer" to state::next)
         else listOf(
             "Ouvrir les réglages d'accessibilité" to fun() {
@@ -302,7 +320,6 @@ private fun PrivacyStep(state: OnboardingState) {
                 "aucun compte chez nous.",
             "Tes connexions Plex et Google restent sur cette télé, nulle part ailleurs. L'appli parle directement " +
                 "à Plex, à Google et à Environnement Canada, sans intermédiaire.",
-            "CatapulTV est fourni gratuitement, tel quel, sans aucune garantie.",
         ),
         buttons = listOf("Continuer" to state::next),
     )
@@ -507,7 +524,7 @@ private fun EndStep(state: OnboardingState) {
 
 /** Code QR de [text], noir sur blanc, pixels nets. */
 @Composable
-private fun QrCode(text: String, size: Dp) {
+internal fun QrCode(text: String, size: Dp) {
     val bitmap = remember(text) {
         val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 2))
         val pixels = IntArray(matrix.width * matrix.height) { i ->
