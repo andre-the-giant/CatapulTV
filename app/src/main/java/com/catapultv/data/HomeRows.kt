@@ -75,7 +75,10 @@ class AppsEditorState(
 
 /** Écran de connexion (Plex, YouTube) : le code à saisir sur [url], ou un message d'attente / d'erreur. */
 /** [qrUrl] : adresse du code QR (connexion depuis le téléphone), null s'il n'y en a pas. */
-data class DeviceLogin(val code: String?, val url: String, val message: String, val qrUrl: String? = null)
+data class DeviceLogin(
+    val code: String?, val url: String, val message: String, val qrUrl: String? = null,
+    val withDrive: Boolean = false, // connexion Google : l'accès à Drive est demandé aussi
+)
 
 /** Issue d'une tentative de connexion à Plex avec un jeton. */
 private enum class PlexConnect { OK, REVOKED, UNREACHABLE }
@@ -154,6 +157,15 @@ class HomeRows(context: Context) {
         showRows(specs)
     }
 
+    /** Rangées et applis enregistrées, telles quelles (sauvegarde, synchro) ; les changer refait l'accueil s'il est affiché. */
+    var savedRows: String?
+        get() = rowsStore.raw
+        set(value) { rowsStore.raw = value; if (rows.isNotEmpty()) showRows(savedSpecs()) }
+
+    var savedApps: String?
+        get() = appsStore.raw
+        set(value) { appsStore.raw = value; if (rows.isNotEmpty()) publish() }
+
     private fun savedSpecs(): List<RowSpec> =
         rowsStore.specs ?: plexStore.rows?.map { RowSpec.Plex(it) } ?: emptyList()
 
@@ -228,7 +240,7 @@ class HomeRows(context: Context) {
         val done = CompletableDeferred<List<String>>()
         appsEditor = AppsEditorState(installed, current) { done.complete(it) }
         val packages = try { done.await() } finally { appsEditor = null }
-        appsStore.packages = packages
+        appsStore.packages = keepMissingApps(packages, appsStore.packages.orEmpty(), byPackage.keys)
         Log.i(TAG, "Applis de l'accueil : $packages")
         publish()
     }
@@ -236,15 +248,16 @@ class HomeRows(context: Context) {
     /**
      * Connexion du compte YouTube (Réglages) : code à saisir sur google.com/device, renouvelé s'il expire.
      * Une fois connecté, ouvre « Rangées de l'accueil » pour y ajouter des rangées YouTube.
-     * Annuler la coroutine (Retour) ferme l'écran.
+     * [withDrive] : demande aussi l'accès à Drive (sauvegarde des réglages), sans ouvrir les rangées ensuite ; le compte
+     * déjà connecté le reste tant que la nouvelle connexion n'a pas abouti. Annuler la coroutine (Retour) ferme l'écran.
      */
-    suspend fun loginYouTube() {
+    suspend fun loginYouTube(withDrive: Boolean = false) {
         if (!youtube.configured || youtubeLogin != null) return
         try {
             while (true) {
                 youtubeLogin = DeviceLogin(null, "", "Demande d'un code à Google…")
                 val code = try {
-                    youtube.createDeviceCode()
+                    youtube.createDeviceCode(withDrive)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -253,14 +266,14 @@ class HomeRows(context: Context) {
                     delay(30_000)
                     continue
                 }
-                youtubeLogin = DeviceLogin(code.userCode, code.url, "", qrUrl = code.url.let { if (it.startsWith("http")) it else "https://$it" })
+                youtubeLogin = DeviceLogin(code.userCode, code.url, "", qrUrl = code.url.let { if (it.startsWith("http")) it else "https://$it" }, withDrive = withDrive)
                 if (youtube.awaitLogin(code)) break
             }
         } finally {
             youtubeLogin = null
         }
         feeds.clear()
-        editRows()
+        if (withDrive) showRows(savedSpecs()) else editRows()
     }
 
     /** Déconnecte YouTube (Réglages) : ses rangées affichent alors une carte d'explication. */

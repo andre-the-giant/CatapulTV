@@ -27,7 +27,8 @@ data class GoogleDeviceCode(
 /**
  * Le compte Google de l'utilisateur, pour YouTube : connexion « TV » (code à saisir sur google.com/device),
  * jetons gardés sur la télé uniquement (préférences privées), jeton d'accès renouvelé automatiquement.
- * Accès en lecture seule (youtube.readonly).
+ * YouTube en lecture seule (youtube.readonly) ; Drive (drive.file : seulement les fichiers créés par CatapulTV)
+ * uniquement si l'utilisateur demande la sauvegarde de ses réglages.
  */
 class YouTubeAccount(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("youtube", Context.MODE_PRIVATE)
@@ -43,14 +44,18 @@ class YouTubeAccount(context: Context) {
     var accountName by mutableStateOf(prefs.getString(KEY_NAME, null))
         private set
 
+    /** L'utilisateur a accordé l'accès à Drive (sauvegarde des réglages). */
+    var driveGranted by mutableStateOf(DRIVE_SCOPE in prefs.getString(KEY_SCOPES, null).orEmpty())
+        private set
+
     val api = YouTubeApi(::accessToken)
 
     // --- Connexion par code ---
 
-    suspend fun createDeviceCode(): GoogleDeviceCode {
+    suspend fun createDeviceCode(withDrive: Boolean = false): GoogleDeviceCode {
         val o = Http.postForm(
             "https://oauth2.googleapis.com/device/code",
-            mapOf("client_id" to BuildConfig.YOUTUBE_CLIENT_ID, "scope" to SCOPE),
+            mapOf("client_id" to BuildConfig.YOUTUBE_CLIENT_ID, "scope" to if (withDrive) "$SCOPE $DRIVE_SCOPE" else SCOPE),
         ).json()
         return GoogleDeviceCode(
             deviceCode = o.getString("device_code"),
@@ -88,6 +93,10 @@ class YouTubeAccount(context: Context) {
             when (response.optString("error")) {
                 "" -> {
                     saveTokens(response)
+                    // Ce que l'utilisateur a vraiment coché sur la page de Google.
+                    val scopes = response.optString("scope")
+                    prefs.edit().putString(KEY_SCOPES, scopes).apply()
+                    driveGranted = DRIVE_SCOPE in scopes
                     connected = true
                     accountName = runCatching { api.myChannelName() }.getOrNull()
                     prefs.edit().putString(KEY_NAME, accountName).apply()
@@ -107,6 +116,7 @@ class YouTubeAccount(context: Context) {
     fun disconnect() {
         prefs.edit().clear().apply()
         connected = false
+        driveGranted = false
         accountName = null
     }
 
@@ -148,10 +158,12 @@ class YouTubeAccount(context: Context) {
     private companion object {
         const val TAG = "CatapulTV"
         const val SCOPE = "https://www.googleapis.com/auth/youtube.readonly"
+        const val DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file"
         const val TOKEN_URL = "https://oauth2.googleapis.com/token"
         const val KEY_ACCESS = "access_token"
         const val KEY_REFRESH = "refresh_token"
         const val KEY_EXPIRY = "expiry"
+        const val KEY_SCOPES = "scopes"
         const val KEY_NAME = "account_name"
     }
 }

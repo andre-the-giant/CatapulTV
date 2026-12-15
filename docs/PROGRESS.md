@@ -31,7 +31,7 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 |---|---|---|
 | 0 | Conception : roadmap.md + ce fichier | ✅ fait |
 | 1 | Squelette : projet Kotlin/Compose for TV, appli HOME, fond plein écran + vitrine + rangées avec données factices, barre du haut (heure/date) | ✅ fait (+ retours : rangée calée en haut, dégradés, pagination factice) |
-| 2 | Touche Home via service d'accessibilité (sans toucher au paquet Google TV) | ✅ fait (amélioration possible : intercepter la touche, voir plus bas) |
+| 2 | Touche Home via service d'accessibilité (sans toucher au paquet Google TV) | ✅ fait (vraie touche interceptée + ouverture au démarrage, 2026-12-14) |
 | 3 | Barre du haut complète : météo du jour + 5 jours (Environnement Canada, Kingston), réseau, réglages | ✅ fait |
 | 4 | Plex : connexion au compte (code PIN plex.tv/link), rangées films / séries / en cours, serveur de l'ami, vitrine avec image et détails, OK ouvre la fiche dans Plex | ✅ fait (coche « vu » à valider à l'œil) |
 | 5 | Rangée « Applis » : tuiles d'applis ajoutables (Netflix, Prime…) | ✅ codé (pas encore vu sur la télé) |
@@ -39,15 +39,16 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 | 7 | YouTube : connexion Google, abonnements, playlists, tendances Canada, OK ouvre la vidéo | ✅ codé, en attente des identifiants Google (voir plus bas) |
 | 8 | Écran de veille photos | ❌ abandonné (2026-12-14) |
 | 9 | Météo : sans ville pas de météo, alertes Environnement Canada, page Météo 5 jours | ✅ codé (pas encore vu sur la télé) |
-| 10 | Accueil guidé au premier lancement (7 écrans), Plex devenu facultatif | ✅ codé (pas encore vu sur la télé) |
-| 11 | Menus « Ciné ambiant » (direction 1 choisie le 2026-12-14, voir plus bas) | ✅ codé, pas installé (télé injoignable) |
+| 10 | Accueil guidé au premier lancement (8 écrans), Plex devenu facultatif | ✅ codé (pas encore vu sur la télé) |
+| 11 | Menus « Ciné ambiant » (direction 1 choisie le 2026-12-14, voir plus bas) | ✅ installé sur les deux télés |
+| 12 | Sauvegarde des réglages dans Google Drive, reprise après réinstallation, synchro entre télés | ✅ codé, installé ; reste à connecter Drive pour de vrai |
 
 ## Passage sous Your Web Squad (2026-12-14 ; site et Google Cloud faits, reste la télé)
 - **Identifiant de l'appli** : `com.yourwebsquad.catapultv` (`applicationId`) ; le code garde `namespace`/paquets `com.catapultv`. D'où les commandes adb avec le nom complet de la classe (`…catapultv/com.catapultv.MainActivity`). Sur la télé, c'est une nouvelle appli : **désinstaller l'ancienne** (`adb uninstall com.catapultv`), refaire l'accueil guidé, Plex, YouTube, la ville, la réactiver comme écran d'accueil et réactiver le service d'accessibilité.
 - **Site** : page `yourwebsquad.com/fr/apps/catapultv/` (+ `/en/`), section `#catapultv` dans `/fr/apps/confidentialite/` et `/en/apps/privacy/` (mentions exigées par Google pour l'API YouTube), plateforme « Android TV » ajoutée au site. Commit `25c22ae` sur `playground` du dépôt `yourwebsquad`, poussé ; l'utilisateur fusionne dans `main` pour publier. `PRIVACY.md` du dépôt CatapulTV n'est plus la référence.
 - **Projet Google Cloud : transféré (fait par l'utilisateur le 2026-12-14).** Pages en ligne (site fusionné dans `main`). Pour mémoire (compte Gmail YWS, pas de Workspace) : ajouter YWS comme Propriétaire dans IAM ; connecté en YWS, Branding : e-mail d'assistance YWS, page d'accueil et politique ci-dessus, domaine autorisé `yourwebsquad.com` (validé dans la Search Console), contact développeur YWS ; puis retirer le compte perso. Les identifiants OAuth ne changent pas.
 - **Icône** : catapulte de SVG Repo (n° 120416, licence SVG Repo : commercial, sans mention), bleu glacier sur `#101018`. Icône adaptative `mipmap-anydpi/ic_launcher.xml` (+ monochrome) ; bannière TV `drawable-xhdpi/banner.png` 640×360 avec « CatapulTV » (image, car un vecteur Android ne sait pas écrire de texte). Même icône sur le site.
-- Reste (roadmap) : vraie clé de signature YWS, nom « Your Web Squad » dans Réglages.
+- Reste (roadmap) : vraie clé de signature YWS. Section `#catapultv` de la politique de confidentialité du site : y ajouter Google Drive (voir `PRIVACY.md`).
 
 ## Touche Home et démarrage (étape 2, refaite le 2026-12-14)
 - `HomeButtonService` (AccessibilityService) **intercepte la vraie touche** (`flagRequestFilterKeyEvents`, `onKeyEvent`) : appui court = CatapulTV, sans passage par l'accueil Google TV ; appui long (500 ms) = panneau rapide de Google TV, ouvert par `GLOBAL_ACTION_NOTIFICATIONS` (le lancer soi-même est refusé : permission système). Secours : si l'accueil Google TV (`launcherx`) passe au premier plan, on relance `MainActivity` (sauf son panneau `dashboard`).
@@ -128,18 +129,32 @@ Issue de UI UX Pro Max (style « Modern Dark Cinema », adapté : angles droits,
 - **Plex facultatif** : plus de carte « code plex.tv/link » sur l'accueil. `HomeRows.loginPlex()` (écran de code commun `DeviceLoginScreen`, comme YouTube), `logoutPlex()` ; **Réglages > Compte Plex** (deux OK pour déconnecter). Sans jeton, l'accueil s'affiche tout de suite (applis + YouTube) ; avec jeton, on attend la connexion comme avant. « Rangées de l'accueil » marche avec Plex **ou** YouTube connecté ; Retour y enregistre même une liste vide.
 - Réglages : 7 entrées (Applis, Rangées, Compte Plex, Compte YouTube, Ville, Accueil guidé, Réglages de la télé), liste défilante.
 
+## Étape 12, sauvegarde et synchro par Google Drive (2026-12-14)
+- **Un fichier JSON par télé** dans un dossier « CatapulTV » visible du Drive de l'utilisateur ; chaque télé n'écrit que le sien (jamais de conflit d'écriture). Contenu : rangées, applis, ville, chacun avec date et « partagé ou non ». Jamais de jetons.
+- **Autorisation `drive.file`, pas `drive.appdata`** : Google refuse `drive.appdata` pour la connexion par code (« Invalid device flow scope », testé ; sa documentation dit le contraire). Demandée seulement si l'on active la sauvegarde (`loginYouTube(withDrive = true)`) ; la connexion YouTube simple ne change pas.
+- Code : `data/sync/` → `DeviceSettings.kt` (fichier + `SyncRules`, règles pures testées), `DriveFiles.kt` (API Drive v3), `SettingsSync.kt` (état, sauvegarde, reprise) ; `ui/BackupScreen.kt` (Réglages > Sauvegarde et télés ; `RestoreScreen` = « Réglages retrouvés »).
+- **Réinstallation** : accueil guidé étape 3 ; à la connexion, si des fichiers existent, on propose : reprendre une télé (copie unique), synchroniser toutes mes télés, repartir de zéro. **Rien n'est écrit avant la réponse** (`ready`). Réglages repris = on saute ville et applis. Une télé est reconnue par `ANDROID_ID` (change après une remise à zéro d'usine : la sauvegarde reste proposée, sous son nom).
+- **Synchro** : groupe par groupe ; la version partagée la plus récente gagne. « Synchroniser toutes mes télés » entraîne les autres télés, sauf un groupe réglé chez elles après cette demande. Lecture à chaque retour sur l'accueil et toutes les 5 minutes, appli à l'écran seulement.
+- Applis absentes d'une télé : gardées en réserve (`keepMissingApps`).
+- `allowBackup="false"` : sans ça, Android pouvait copier les préférences, jetons compris, dans la sauvegarde Google.
+- **Pas encore testé avec un vrai compte** : lecture et écriture dans Drive. Écrans vus par adb (fausses sauvegardes dans une version d'essai).
+
+## Tests automatiques
+- `./gradlew testDebugUnitTest` (20 tests) : villes, météo (vraie réponse de Kingston dans `app/src/test/resources`), rangées enregistrées, règles de synchro.
+
 ## Performances (2026-12-13, important)
 - Mesuré : 600 ms par image au départ → **~30 ms** (5-9 % d'images en retard). Causes trouvées, dans l'ordre :
   1. Version debug (debuggable) : ART quasi sans optimisations → installer la version release + `cmd package compile -m speed`.
   2. Accessibilité : un service d'accessibilité est actif (flar2, touche Home) → Compose recalcule tout l'arbre d'accessibilité à chaque mouvement (~40 % du fil principal). `MainActivity` met `clearAndSetSemantics {}` à la racine en release (gardé en debug pour uiautomator).
   3. Puce graphique (Mali, faible) : calques hors écran + dégradés plein écran redessinés à chaque image. Règle : **pas de `CompositingStrategy.Offscreen` ni de masque `BlendMode.DstIn` animé ; pas de dégradé plein écran animé.** Le fond est préparé d'avance hors affichage (`Backdrop.kt` : dégradé 1920×1080 + image fondue, en bitmaps HARDWARE) ; les bords en dégradé des rangées redessinent le fond par-dessus (`drawBackdropEdges`, BitmapShader + ComposeShader) au lieu d'un calque ; la rangée suivante est atténuée avec `CompositingStrategy.ModulateAlpha`.
-- Notre `HomeButtonService` est **désactivé par chaque réinstallation** (confirmé) ; actuellement seul flar2.homebutton est actif et gère Home.
+- `HomeButtonService` survit à `install -r` (vu le 2026-12-14 sur les deux télés), mais **`am force-stop` le désactive** : le réactiver ensuite. Les deux services (flar2 et le nôtre) sont actifs sur la Sony, sans conflit.
 
 ## Correctifs vus sur le Chromecast (2026-12-14, soir ; captures adb autorisées par l'utilisateur pour ce bug)
 - **Fond noir aux deux bouts des rangées** : la puce du Chromecast dessine en noir un bitmap HARDWARE lu par un `ComposeShader`. Les bords (`drawBackdropEdges`) utilisent maintenant une petite copie logicielle ÷4 (`BackdropState.edgeCopies`, préparée dans `show`). `LazyRow` en `fillMaxWidth` : bords toujours au bord de l'écran.
 - **Bug de la dernière rangée** : elle ne montait pas en haut (rangée précédente visible par-dessus la vitrine), car la marge basse supposait une rangée d'affiches (190 dp) et une rangée YouTube est moins haute. Marge = `RowsAreaHeight`. Vérifié : descente jusqu'en bas, droite, remontée.
 
 ## Journal (une ligne par session, la plus récente en haut)
+- 2026-12-14 (21 h 30 à 22 h) : touche Home interceptée, ouverture au démarrage, premiers tests, étape 12 (sauvegarde et synchro Drive). Installé sur les deux télés, service Home actif sur les deux. La Sony n'était pas figée : elle attend à l'étape 1 de l'accueil guidé. PROCHAINE SESSION : connecter Drive sur les deux télés, vérifier sauvegarde et synchro, télé éteinte/rallumée, aspect des nouveaux écrans.
 - 2026-12-14 (nuit) : `README.md` écrit (présentation, architecture, environnement local). À faire : remplacer `LIEN_DU_STORE` par la fiche Google Play, retirer les mentions « en développement » quand la sauvegarde Drive sera prête, mettre à jour `PRIVACY.md`.
 - 2026-12-14 (nuit) : site en ligne, projet Google Cloud transféré à YWS (propriétaire, Branding avec pages en anglais, domaine yourwebsquad.com). L'utilisateur signale l'appli figée sur la télé (ancienne `com.catapultv`, pas diagnostiqué). PROCHAINE SESSION : diagnostiquer le blocage, désinstaller `com.catapultv`, installer `com.yourwebsquad.catapultv`, tout reconfigurer. Idée notée dans roadmap.md : touche Home et ouverture au démarrage façon Button Mapper.
 - 2026-12-14 (soir) : passage sous Your Web Squad commencé : pages CatapulTV sur yourwebsquad.com (branche playground poussée), identifiant `com.yourwebsquad.catapultv`, compilé. Télé éteinte. PROCHAINE SESSION : console Google Cloud (si pas faite), désinstaller `com.catapultv` sur la télé, installer la nouvelle appli, tout vérifier (liste « Reste à vérifier »).
@@ -166,10 +181,13 @@ Issue de UI UX Pro Max (style « Modern Dark Cinema », adapté : angles droits,
 - Fluidité (version optimisée) : rangée Applis 27 ms, 0,9 % en retard ; rangée Plex 29 ms, 9,5 % (comme avant).
 
 ## Reste à vérifier à l'œil
+- **Drive** : ajouter `drive.file` dans la console Google (Data Access) et retirer `drive.appdata` ; connecter Drive sur une télé (fichier créé ?), puis sur l'autre (« Réglages retrouvés » proposé ?), changer une rangée partagée et la voir arriver.
+- Démarrage : télé débranchée puis rebranchée, CatapulTV s'ouvre ; touche Home avec la vraie télécommande.
+- Alertes météo : la ville de Québec en avait deux le 2026-12-14 (requête vérifiée, affichage à voir).
 - Accueil guidé : chaque écran, clavier de la télé sur l'étape Ville, code QR lisible au téléphone, logo. Page Météo et carré d'alerte (trouver une ville avec une alerte en cours pour tester).
 - Aspect de la rangée « Applis » (taille des tuiles, bannières, fond), OK lance l'appli.
 - YouTube : connexion par code (avec le téléphone), les 4 sortes de rangées, OK ouvre bien la vidéo dans YouTube (sinon essayer `vnd.youtube:ID`), fluidité avec les cartes 16:9.
 - Identifiants Google en place dans `local.properties` (client « TV et appareils à saisie limitée », appli publiée en production). Page d'accueil et politique de confidentialité déclarées : le dépôt GitHub et `PRIVACY.md` (à pousser pour que le lien marche).
 
 ## Questions ouvertes
-- Netflix / Prime : vérifier si Google TV expose leurs suggestions.
+- Netflix / Prime : suggestions non trouvées dans le fournisseur standard (`content://android.media.tv/preview_program` interrogé par adb : vide sur les deux télés). Piste abandonnée sauf nouvelle idée.

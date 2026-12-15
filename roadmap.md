@@ -60,30 +60,15 @@ OK sur [réglages] ouvre les Réglages de CatapulTV (applis, rangées, réglages
 - Touche **Home** ramène CatapulTV (service d'accessibilité, comme LTvLauncher).
 - JAMAIS désactiver le paquet d'accueil Google TV : ça a planté la télé.
 
-## Touche Home et démarrage, façon Button Mapper (idée du 2026-12-14, pas encore validée)
-Button Mapper passe lui aussi par un service d'accessibilité : tout se fait dans notre `HomeButtonService`, sans autre autorisation.
-- **Intercepter la vraie touche Home** (fini le court passage par l'accueil Google TV) : dans `home_button_service.xml`, `canRequestFilterKeyEvents="true"` + drapeau `flagRequestFilterKeyEvents` ; dans le service, `onKeyEvent` sur KEYCODE_HOME : lancer CatapulTV et bloquer la touche. Garder la méthode actuelle (accueil Google TV au premier plan → relancer CatapulTV) en secours.
-  - Risque : Button Mapper ne gère pas Home sur cette télé (seulement le volume), LTvLauncher y arrivait. Tester **à la télécommande** : les touches envoyées par adb ne passent pas par ce filtre.
-  - L'appui long sur Home ouvre le panneau rapide de Google TV : ne réagir qu'à l'appui court pour le garder.
-- **Ouvrir CatapulTV quand la télé s'allume** : Android 14 interdit d'ouvrir une appli depuis l'arrière-plan (un simple récepteur BOOT_COMPLETED ne suffit pas), sauf depuis un service d'accessibilité actif. Le service est relancé au démarrage : ouvrir CatapulTV dans `onServiceConnected`. Normalement, la méthode actuelle devrait déjà le faire à l'affichage de l'accueil Google TV ; si ce n'est pas le cas, le service est sans doute prêt trop tard.
-- Réglage « Ouvrir CatapulTV au démarrage » (oui/non) dans Réglages.
-- Environ 30 lignes. À tester après la réinstallation sous `com.yourwebsquad.catapultv` : télécommande, puis télé éteinte et rallumée.
+## Touche Home et démarrage (fait le 2026-12-14, voir docs/PROGRESS.md)
+Vraie touche Home interceptée par notre service (appui court : CatapulTV ; appui long : panneau rapide de Google TV), CatapulTV ouvert au démarrage de la télé, réglage « Ouvrir au démarrage ».
 
-## Plusieurs télés : réglages partagés par Google Drive (décidé le 2026-12-14)
-Quelqu'un qui installe CatapulTV sur plusieurs télés doit pouvoir retrouver ses réglages sans tout refaire.
-- **Ce qui passe d'une télé à l'autre** : rangées de l'accueil (ordre, sources), applis choisies, ville de la météo. Une appli choisie mais absente sur l'autre télé est gardée en réserve, sans tuile vide.
-- **Ce qui ne passe pas** : les connexions Plex et YouTube (les jetons restent sur la télé, voir « Comptes »). On reconnecte chaque compte par code sur chaque télé.
-- **Copie ou synchro, au choix, réglage par réglage** (décidé le 2026-12-14 : on veut pouvoir garder de petites différences d'une télé à l'autre). Dans Réglages > Mes autres télés, pour chaque groupe (rangées, applis, ville) : « Partagé avec mes autres télés » ou « Propre à cette télé ». Exemple : mêmes rangées partout, mais applis différentes dans la chambre.
-  - Un groupe partagé suit les changements faits sur n'importe quelle télé ; un groupe propre ne bouge jamais tout seul.
-  - Repasser un groupe en « Partagé » demande quelle version garder : celle de cette télé ou celle des autres.
-- **Par un fichier dans le Google Drive de l'utilisateur** (choisi le 2026-12-14). Dossier caché réservé à l'appli (portée `drive.appdata`) : seule CatapulTV le lit, il n'apparaît pas dans les fichiers de l'utilisateur, il ne compte quasiment pas dans son espace, et il se supprime dans Drive > Paramètres > Gérer les applications. Pas de serveur YWS, et ça marche entre deux maisons.
-  - Même connexion Google que YouTube, avec une autorisation de plus. `drive.appdata` est autorisée pour la connexion par code sur télé et classée « non sensible » par Google : rien de plus à faire vérifier que pour YouTube. Qui est déjà connecté devra réaccepter une fois.
-  - La synchro demande un compte Google ; sans compte, chaque télé garde ses réglages pour elle. Chaque compte a son propre fichier (deux personnes, deux jeux de réglages).
-  - Le fichier contient les groupes partagés, chacun avec sa date de modification ; la version la plus récente gagne. La télé écrit le fichier à chaque changement et le relit au démarrage, au retour sur l'accueil et toutes les quelques minutes (Drive ne prévient pas la télé tout seul).
-  - Accueil guidé : si le compte Google a déjà des réglages, proposer « Reprendre les réglages de mes autres télés » (et sauter les étapes déjà réglées, comme la ville).
-  - Jamais de jetons Plex ou Google dans le fichier.
-  - Mettre à jour `PRIVACY.md` : les réglages partagés sont stockés dans le Drive de l'utilisateur, nulle part ailleurs.
-- Écarté : copie par le Wi-Fi de la maison (plus compliqué, et pas de synchro entre deux maisons).
+## Sauvegarde et plusieurs télés, par Google Drive (codé le 2026-12-14, voir docs/PROGRESS.md étape 12)
+- **Sauvegarde** : les réglages de chaque télé (rangées, applis, ville) sont gardés dans le Google Drive de l'utilisateur, automatiquement.
+- **Réinstallation** : l'accueil guidé cherche une installation antérieure et propose de reprendre les réglages d'une télé, de synchroniser toutes les télés, ou de repartir de zéro.
+- **Synchro au choix, réglage par réglage** : « Partagé » ou « Propre à cette télé ».
+- Dossier « CatapulTV » **visible** (le dossier caché prévu au départ est refusé par Google sur télé). L'appli ne voit que ses propres fichiers. Les connexions Plex et Google ne sont jamais sauvegardées.
+- Pas de serveur YWS. Écarté : copie par le Wi-Fi de la maison.
 
 ## Éditeur : passer sous Your Web Squad (décidé le 2026-12-14, en cours : voir docs/PROGRESS.md)
 Aujourd'hui tout est au nom du compte Google perso du développeur (projet Google Cloud, écran de consentement YouTube). Idée : publier CatapulTV sous Your Web Squad et l'ajouter au portfolio des applis que YWS sait développer.
@@ -96,5 +81,6 @@ Aujourd'hui tout est au nom du compte Google perso du développeur (projet Googl
 - Si on vise le Play Store : compte développeur YWS, et vérifier les règles Google sur le service d'accessibilité (touche Home) et sur les lanceurs, qui risquent de bloquer la publication.
 
 ## Abandonné
+- Suggestions Netflix / Prime Video (2026-12-14) : rien d'exposé par Google TV aux autres applis.
 - Écran de veille Google Photos (2026-12-14) : l'API ne lit plus les albums librement depuis mars 2025.
 - Grille fixe 6×4 avec gros logos Plex/YouTube (remplacée par le modèle « accueil Plex »).

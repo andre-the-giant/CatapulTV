@@ -63,6 +63,8 @@ import com.catapultv.data.City
 import com.catapultv.data.CityStore
 import com.catapultv.data.HomeRows
 import com.catapultv.data.OnboardingState
+import com.catapultv.data.sync.SettingsSync
+import com.catapultv.data.sync.SyncStatus
 import com.catapultv.data.OnboardingStep
 import com.catapultv.data.Provinces
 import com.catapultv.data.Weather
@@ -87,12 +89,14 @@ fun OnboardingScreen(
     state: OnboardingState,
     homeRows: HomeRows,
     cityStore: CityStore,
+    sync: SettingsSync,
     launch: (suspend () -> Unit) -> Unit,
 ) {
     BackHandler { state.back() }
     when (state.step) {
         OnboardingStep.HOME_KEY -> HomeKeyStep(state)
         OnboardingStep.PRIVACY -> PrivacyStep(state)
+        OnboardingStep.BACKUP -> BackupStep(state, homeRows, sync, launch)
         OnboardingStep.CITY -> if (state.confirmingCity) CityConfirmStep(state, cityStore) else CityStep(state, cityStore)
         OnboardingStep.APPS -> StepFrame(
             state, "Applis de l'accueil",
@@ -156,6 +160,50 @@ fun OnboardingScreen(
             )
         }
         OnboardingStep.END -> EndStep(state)
+    }
+}
+
+/** Sauvegarde dans Google Drive : c'est là qu'on cherche une installation antérieure (écran `RestoreScreen`). */
+@Composable
+private fun BackupStep(
+    state: OnboardingState, homeRows: HomeRows, sync: SettingsSync, launch: (suspend () -> Unit) -> Unit,
+) {
+    val failed = sync.status as? SyncStatus.Failed
+    when {
+        !homeRows.youtube.configured -> StepFrame(
+            state, "Sauvegarde", listOf("Cette version de CatapulTV n'a pas d'identifiants Google : pas de sauvegarde."),
+            buttons = listOf("Continuer" to state::next),
+        )
+        sync.connected && sync.status is SyncStatus.Working -> StepFrame(
+            state, "Sauvegarde", listOf("Recherche d'une installation antérieure…"),
+            buttons = listOf("Continuer sans attendre" to state::next),
+        )
+        sync.connected && failed != null -> StepFrame(
+            state, "Sauvegarde", listOf("${failed.message}.", "Tu peux réessayer, ou continuer : CatapulTV réessaiera plus tard."),
+            buttons = listOf("Réessayer" to { launch { sync.sync() } }, "Continuer" to state::next),
+        )
+        sync.connected -> StepFrame(
+            state, "Sauvegarde",
+            listOf("Google Drive est connecté : les réglages de cette télé seront sauvegardés automatiquement."),
+            buttons = listOf(
+                "Continuer" to state::next,
+                "Reprendre une sauvegarde" to { launch { sync.openOffer() } },
+            ),
+        )
+        else -> StepFrame(
+            state, "As-tu déjà utilisé CatapulTV ?",
+            listOf(
+                "Connecte ton compte Google pour retrouver les réglages d'une installation antérieure ou d'une autre télé. " +
+                    "Si c'est la première fois, tes réglages y seront sauvegardés.",
+                "CatapulTV les garde dans un dossier « CatapulTV » de ton Google Drive et ne voit que ce dossier. " +
+                    "Le même compte sert à YouTube, en lecture seule.",
+            ),
+            buttons = listOf(
+                "Connecter mon compte Google" to { launch { homeRows.loginYouTube(withDrive = true); sync.afterLogin() } },
+                "Passer" to state::next,
+            ),
+            note = "Tu pourras le faire plus tard dans Réglages > Sauvegarde et télés.",
+        )
     }
 }
 
@@ -275,8 +323,8 @@ private fun HomeKeyStep(state: OnboardingState) {
         listOf(
             "Sur cette télé, la touche Home de la télécommande ouvre l'accueil Google TV. Pour qu'elle ouvre " +
                 "CatapulTV à la place, active le service d'accessibilité « CatapulTV — touche Home ».",
-            "Ce service ne lit rien à l'écran : il remarque seulement que l'accueil Google TV s'ouvre, et rouvre " +
-                "CatapulTV à sa place. C'est le seul réglage de la télé dont l'appli a besoin.",
+            "Ce service ne lit rien à l'écran : il réagit seulement à la touche Home et à l'ouverture de " +
+                "l'accueil Google TV. C'est le seul réglage de la télé dont l'appli a besoin.",
         ),
         titleSize = 48.sp,
         lead = {

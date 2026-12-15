@@ -34,9 +34,21 @@ fun installedApps(context: Context): List<AppInfo> {
     return found.values.sortedBy { it.label.lowercase() }
 }
 
+/**
+ * Nouveau choix [chosen] + les applis de l'ancien choix absentes de cette télé : venues d'une autre télé par la
+ * synchro, elles restent en réserve (sans tuile) au lieu d'être effacées partout.
+ */
+fun keepMissingApps(chosen: List<String>, previous: List<String>, installed: Collection<String>): List<String> =
+    chosen + previous.filter { it !in installed && it !in chosen }
+
 /** Choix des applis de la rangée « Applis », gardé sur la télé. */
 class AppsStore(context: Context) {
     private val prefs = context.getSharedPreferences("apps", Context.MODE_PRIVATE)
+
+    /** Texte enregistré tel quel (sauvegarde et synchro des réglages). */
+    var raw: String?
+        get() = prefs.getString(KEY_PACKAGES, null)
+        set(value) = prefs.edit().putString(KEY_PACKAGES, value).apply()
 
     /** Paquets choisis, dans l'ordre. null = jamais choisis. */
     var packages: List<String>?

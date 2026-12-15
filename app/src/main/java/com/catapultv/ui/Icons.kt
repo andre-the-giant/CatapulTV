@@ -79,7 +79,7 @@ fun SettingsIcon(color: Color, size: Dp = 22.dp) {
 // --- Icônes des réglages (trait fin, angles droits) ---
 
 /** Les icônes des entrées des réglages. */
-enum class MenuIcon { APPS, ROWS, PLEX, YOUTUBE, CITY, GUIDE, POWER, TV, REMOTE }
+enum class MenuIcon { APPS, ROWS, PLEX, YOUTUBE, CITY, GUIDE, BACKUP, POWER, TV, REMOTE }
 
 @Composable
 fun MenuIconView(icon: MenuIcon, color: Color, size: Dp = 22.dp) {
@@ -129,6 +129,15 @@ fun MenuIconView(icon: MenuIcon, color: Color, size: Dp = 22.dp) {
                 drawRect(color, topLeft = Offset(s * 0.22f, s * 0.12f), size = Size(s * 0.2f, s * 0.2f))
                 drawRect(color, topLeft = Offset(s * 0.42f, s * 0.32f), size = Size(s * 0.2f, s * 0.2f))
                 drawRect(color, topLeft = Offset(s * 0.62f, s * 0.12f), size = Size(s * 0.2f, s * 0.2f))
+            }
+            // Sauvegarde : flèche qui monte, posée dans un bac.
+            MenuIcon.BACKUP -> {
+                drawLine(color, Offset(s * 0.5f, s * 0.14f), Offset(s * 0.5f, s * 0.62f), w, StrokeCap.Square)
+                drawLine(color, Offset(s * 0.5f, s * 0.12f), Offset(s * 0.3f, s * 0.32f), w, StrokeCap.Square)
+                drawLine(color, Offset(s * 0.5f, s * 0.12f), Offset(s * 0.7f, s * 0.32f), w, StrokeCap.Square)
+                drawLine(color, Offset(s * 0.12f, s * 0.6f), Offset(s * 0.12f, s * 0.86f), w, StrokeCap.Square)
+                drawLine(color, Offset(s * 0.12f, s * 0.86f), Offset(s * 0.88f, s * 0.86f), w, StrokeCap.Square)
+                drawLine(color, Offset(s * 0.88f, s * 0.86f), Offset(s * 0.88f, s * 0.6f), w, StrokeCap.Square)
             }
             // Marche/arrêt : cercle ouvert en haut et trait.
             MenuIcon.POWER -> {

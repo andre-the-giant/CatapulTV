@@ -83,6 +83,11 @@ const val YouTubeLoginHint = "Choisis ton compte, puis accepte l'accès en lectu
     "n'est pas validée (« Google hasn't verified this app ») : c'est normal pour une appli perso. " +
     "Advanced (Paramètres avancés) > Go to CatapulTV (Accéder à CatapulTV)."
 
+/** Pareil, quand l'accès à Drive est demandé aussi : Google laisse cocher chaque accès séparément. */
+const val DriveLoginHint = "Choisis ton compte, puis coche les deux accès : YouTube en lecture seule, et Google Drive " +
+    "(seulement les fichiers créés par CatapulTV). Google prévient que l'appli n'est pas validée : " +
+    "Advanced (Paramètres avancés) > Go to CatapulTV (Accéder à CatapulTV)."
+
 /** Explications sous le code de connexion Plex. */
 const val PlexLoginHint = "Connecte-toi à ton compte Plex sur le téléphone ou l'ordinateur, puis saisis le code. " +
     "S'il expire, un nouveau s'affiche."

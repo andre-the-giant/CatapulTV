@@ -35,6 +35,10 @@ internal object Http {
             form.entries.joinToString("&") { (k, v) -> "${k.enc()}=${v.enc()}" }, 10_000, acceptErrors,
         )
 
+    /** Autre méthode, avec un corps (Drive). */
+    suspend fun send(method: String, url: String, headers: Map<String, String>, body: String): String =
+        request(url, method, headers, body, 15_000, acceptErrors = false)
+
     private suspend fun request(
         url: String, method: String, headers: Map<String, String>, body: String?, timeoutMs: Int, acceptErrors: Boolean,
     ): String = withContext(Dispatchers.IO) {

@@ -7,7 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /** Les écrans de l'accueil guidé, dans l'ordre. */
-enum class OnboardingStep { HOME_KEY, PRIVACY, CITY, APPS, PLEX, YOUTUBE, END }
+enum class OnboardingStep { HOME_KEY, PRIVACY, BACKUP, CITY, APPS, PLEX, YOUTUBE, END }
 
 /**
  * Accueil guidé du premier lancement : un écran par étape. Une fois terminé, CatapulTV ouvre directement
@@ -32,6 +32,11 @@ class OnboardingState(context: Context) {
 
     fun next() {
         OnboardingStep.entries.getOrNull(step.ordinal + 1)?.let { step = it } ?: finish()
+    }
+
+    /** Après l'étape Sauvegarde : réglages repris = ville et applis déjà faites, il ne reste que les comptes. */
+    fun afterBackup(restored: Boolean) {
+        step = if (restored) OnboardingStep.PLEX else OnboardingStep.CITY
     }
 
     fun back() {

@@ -49,6 +49,11 @@ sealed interface RowSpec {
 class RowsStore(context: Context) {
     private val prefs = context.getSharedPreferences("rows", Context.MODE_PRIVATE)
 
+    /** Texte enregistré tel quel (sauvegarde et synchro des réglages). */
+    var raw: String?
+        get() = prefs.getString(KEY_SPECS, null)
+        set(value) = prefs.edit().putString(KEY_SPECS, value).apply()
+
     /** null = jamais enregistrées ici (on reprend alors les anciennes rangées Plex, s'il y en a). */
     var specs: List<RowSpec>?
         get() = prefs.getString(KEY_SPECS, null)?.let { raw ->

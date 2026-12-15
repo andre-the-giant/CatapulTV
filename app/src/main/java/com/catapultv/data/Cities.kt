@@ -52,9 +52,11 @@ class CityStore(context: Context) {
     var cityId by mutableStateOf(prefs.getString(KEY_CITY, null))
         private set
 
-    fun set(city: City?) {
-        cityId = city?.id
-        prefs.edit().putString(KEY_CITY, city?.id).apply()
+    fun set(city: City?) = setId(city?.id)
+
+    fun setId(id: String?) {
+        cityId = id
+        prefs.edit().putString(KEY_CITY, id).apply()
     }
 
     private companion object {

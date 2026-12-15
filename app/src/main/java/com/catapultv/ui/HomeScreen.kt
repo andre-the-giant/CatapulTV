@@ -1,5 +1,10 @@
 package com.catapultv.ui
 
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import com.catapultv.data.sync.SettingsSync
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -63,8 +68,10 @@ private val RowHeight = 190.dp
 /** Zone des rangées, en bas de l'écran : une rangée complète + juste le haut de la suivante. */
 private val RowsAreaHeight = RowHeight + 28.dp
 
+private const val SYNC_EVERY_MS = 5 * 60_000L
+
 /** Page affichée à la place de l'accueil : réglages, ville de la météo, page Météo. */
-private enum class SettingsPage { NONE, MAIN, CITY, WEATHER }
+private enum class SettingsPage { NONE, MAIN, CITY, BACKUP, WEATHER }
 
 /** La colonne des rangées ne défile jamais toute seule vers l'élément sélectionné : c'est nous qui la calons. */
 private val NoAutoScroll = object : BringIntoViewSpec {
@@ -90,6 +97,17 @@ fun HomeScreen() {
     var actionJob by remember { mutableStateOf<Job?>(null) } // connexion en cours : Retour l'annule
     val launchAction = { action: suspend () -> Unit -> actionJob = scope.launch { action() } }
     var settingsEntry by remember { mutableIntStateOf(0) } // dernière entrée sélectionnée dans les réglages
+    val sync = remember { SettingsSync(context, homeRows, cityStore) }
+    // Sauvegarde et synchro : à chaque retour sur l'accueil (donc après chaque changement), puis toutes les 5 minutes,
+    // seulement quand CatapulTV est à l'écran. Sans Drive connecté, `sync` ne fait rien.
+    val homeVisible = settings == SettingsPage.NONE && !onboarding.active && homeRows.editor == null &&
+        homeRows.appsEditor == null && homeRows.editorLoading == null && homeRows.youtubeLogin == null
+    LaunchedEffect(homeVisible) {
+        val activity = context as? ComponentActivity
+        if (homeVisible && activity != null) activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) { sync.sync(); delay(SYNC_EVERY_MS) }
+        }
+    }
     // Écrans de réglage à la place de l'accueil (choix des rangées, des applis, connexions).
     homeRows.editorLoading?.let { (title, message) -> EditorLoadingScreen(title, message); return }
     homeRows.editor?.let { RowsEditorScreen(it); return }
@@ -100,10 +118,17 @@ fun HomeScreen() {
         if (!onboarding.active) settings = SettingsPage.MAIN
     }
     homeRows.plexLogin?.let { DeviceLoginScreen("Connexion à Plex", it, PlexLoginHint, cancelLogin); return }
-    homeRows.youtubeLogin?.let { DeviceLoginScreen("Connexion à YouTube", it, YouTubeLoginHint, cancelLogin); return }
+    homeRows.youtubeLogin?.let { DeviceLoginScreen("Connexion à Google", it, if (it.withDrive) DriveLoginHint else YouTubeLoginHint, cancelLogin); return }
+    // Une installation antérieure a été trouvée dans Drive : la proposer avant tout le reste.
+    sync.offer?.let { found ->
+        RestoreScreen(sync, found, firstTime = onboarding.active, launchAction) { restored ->
+            if (onboarding.active) onboarding.afterBackup(restored)
+        }
+        return
+    }
     // Premier lancement : accueil guidé à la place de l'accueil.
     if (onboarding.active) {
-        OnboardingScreen(onboarding, homeRows, cityStore, launchAction)
+        OnboardingScreen(onboarding, homeRows, cityStore, sync, launchAction)
         return
     }
     when (settings) {
@@ -122,6 +147,8 @@ fun HomeScreen() {
                 onPlexLogout = { homeRows.logoutPlex() },
                 onYouTubeLogin = { settings = SettingsPage.NONE; launchAction { homeRows.loginYouTube() } },
                 onYouTubeLogout = { homeRows.logoutYouTube() },
+                backupValue = backupValue(sync),
+                onBackup = { settings = SettingsPage.BACKUP },
                 onCity = { settings = SettingsPage.CITY },
                 onOnboarding = { settings = SettingsPage.NONE; onboarding.restart() },
                 onClose = { settings = SettingsPage.NONE },
@@ -132,6 +159,14 @@ fun HomeScreen() {
             CityPickerScreen(
                 currentId = cityStore.cityId,
                 onPick = { cityStore.set(it); settings = SettingsPage.MAIN },
+                onClose = { settings = SettingsPage.MAIN },
+            )
+            return
+        }
+        SettingsPage.BACKUP -> {
+            BackupScreen(
+                sync, googleConnected = homeRows.youtube.connected, launch = { action -> scope.launch { action() } },
+                onConnect = { launchAction { homeRows.loginYouTube(withDrive = true); sync.afterLogin() } },
                 onClose = { settings = SettingsPage.MAIN },
             )
             return

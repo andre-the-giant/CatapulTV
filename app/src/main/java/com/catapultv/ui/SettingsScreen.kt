@@ -45,8 +45,8 @@ import com.catapultv.data.homeServiceEnabled
 import com.catapultv.data.loadCities
 import com.catapultv.data.youtube.YouTubeAccount
 
-/** Une entrée des réglages : icône, titre, valeur courte (dans la liste), explication (dans le panneau de droite). */
-private class SettingsItem(
+/** Une entrée des réglages (aussi « Sauvegarde et télés ») : icône, titre, valeur courte (dans la liste), explication (dans le panneau de droite). */
+internal class SettingsItem(
     val icon: MenuIcon,
     val title: String,
     val value: String,
@@ -74,6 +74,8 @@ fun SettingsScreen(
     onPlexLogout: () -> Unit,
     onYouTubeLogin: () -> Unit,
     onYouTubeLogout: () -> Unit,
+    backupValue: String,
+    onBackup: () -> Unit,
     onCity: () -> Unit,
     onOnboarding: () -> Unit,
     onClose: () -> Unit,
@@ -85,7 +87,6 @@ fun SettingsScreen(
     val homeService = remember { homeServiceEnabled(context) }
     val bootSetting = remember { BootSetting(context) }
     var openOnBoot by remember { mutableStateOf(bootSetting.enabled) }
-    var current by remember { mutableIntStateOf(focusedEntry) }
     BackHandler(onBack = onClose)
 
     val items = listOf(
@@ -140,6 +141,12 @@ fun SettingsScreen(
             onFocusLost = { confirmLogout = false },
         ),
         SettingsItem(
+            MenuIcon.BACKUP, "Sauvegarde et télés", backupValue,
+            "Sauvegarder les réglages dans ton Google Drive, les retrouver après une réinstallation, " +
+                "ou garder les mêmes sur toutes tes télés.",
+            enabled = youtube.configured, onClick = onBackup,
+        ),
+        SettingsItem(
             MenuIcon.CITY, "Ville de la météo", cityName ?: "Aucune",
             if (cityName != null) "Météo d'Environnement Canada pour $cityName, en haut de l'accueil."
             else "Aucune ville : pas de météo en haut de l'accueil.",
@@ -163,7 +170,20 @@ fun SettingsScreen(
             onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) } },
         ),
     )
-    val entryFocus = remember { List(items.size) { FocusRequester() } }
+    SettingsFrame("Réglages", "CatapulTV ${BuildConfig.VERSION_NAME} · Your Web Squad", items, focusedEntry, onEntryFocused)
+}
+
+/** Le cadre commun : titre et liste en verre à gauche, détail de l'entrée sélectionnée à droite. */
+@Composable
+internal fun SettingsFrame(
+    title: String,
+    subtitle: String,
+    items: List<SettingsItem>,
+    focusedEntry: Int,
+    onEntryFocused: (Int) -> Unit,
+) {
+    var current by remember { mutableIntStateOf(focusedEntry) }
+    val entryFocus = remember(items.size) { List(items.size) { FocusRequester() } }
     RequestInitialFocus(entryFocus[focusedEntry.coerceIn(0, items.size - 1)])
 
     Row(
@@ -172,9 +192,9 @@ fun SettingsScreen(
     ) {
         // --- Liste ---
         Column(Modifier.width(440.dp).fillMaxHeight()) {
-            Text("Réglages", fontSize = 34.sp, fontWeight = FontWeight.SemiBold, color = MenuText)
+            Text(title, fontSize = 34.sp, fontWeight = FontWeight.SemiBold, color = MenuText)
             Spacer(Modifier.height(4.dp))
-            Text("CatapulTV ${BuildConfig.VERSION_NAME} · Your Web Squad", fontSize = 15.sp, color = MenuTextFaint)
+            Text(subtitle, fontSize = 15.sp, color = MenuTextFaint)
             Spacer(Modifier.height(22.dp))
             Column(
                 Modifier.verticalScroll(rememberScrollState()).padding(vertical = 6.dp, horizontal = 6.dp),
