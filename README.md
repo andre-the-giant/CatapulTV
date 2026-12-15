@@ -38,7 +38,7 @@ CatapulTV remplace l'accueil Google TV par une page que tu composes toi-même. C
 | **Météo** | Conditions, prévisions et alertes d'Environnement Canada pour 844 villes, avec une page détaillée. |
 | **Touche Home** | Un appui court ouvre CatapulTV, un appui long ouvre le panneau rapide de Google TV. CatapulTV peut aussi s'ouvrir à l'allumage de la télé. |
 | **Accueil guidé** | Au premier lancement, une étape par écran. Plex, YouTube et la météo sont facultatifs. |
-| **Sauvegarde et synchro** *(en développement)* | Retrouve tes réglages après une réinstallation ou partage-les entre tes télés, par ton propre Google Drive. |
+| **Sauvegarde et synchro** | Retrouve tes réglages après une réinstallation ou partage-les entre tes télés, par ton propre Google Drive. |
 
 ## Architecture
 
@@ -66,7 +66,7 @@ flowchart TB
         PLEX["PlexSource"]
         YT["YouTubeSource"]
         WR["WeatherRepository"]
-        SYNC["SettingsSync<br/>(en développement)"]
+        SYNC["SettingsSync<br/>sauvegarde, synchro"]
         PREFS[("SharedPreferences<br/>réglages et jetons")]
     end
 
@@ -128,7 +128,7 @@ app/src/
 │   │   ├── data/                  Modèles, rangées, applis, météo, réglages
 │   │   │   ├── plex/              Connexion, API et rangées Plex
 │   │   │   ├── youtube/           Connexion Google, API et rangées YouTube
-│   │   │   └── sync/              Sauvegarde et synchro (en développement)
+│   │   │   └── sync/              Sauvegarde et synchro des réglages
 │   │   └── ui/                    Écrans et composants Compose
 │   └── res/                       Icônes, bannière, textes système
 └── test/                          Tests unitaires, exécutés sans télé
@@ -195,8 +195,8 @@ Sans identifiants Google, l'application compile et fonctionne. Seules les foncti
 
 Dans la [console Google Cloud](https://console.cloud.google.com) :
 
-1. Crée un projet, puis active **YouTube Data API v3**. Pour travailler sur la sauvegarde, active aussi **Google Drive API**.
-2. Configure l'écran de consentement en mode **Externe**, avec l'accès `youtube.readonly`, et `drive.file` pour la sauvegarde.
+1. Crée un projet, puis active **YouTube Data API v3**. Pour la sauvegarde des réglages, active aussi **Google Drive API**.
+2. Configure l'écran de consentement en mode **Externe**, avec l'accès `youtube.readonly`, et `drive.file` pour la sauvegarde. L'appli demande ces deux accès séparément : Google refuse de les accorder ensemble.
 3. Publie l'application en production. En mode Test, Google déconnecte les comptes tous les 7 jours.
 4. Crée un client OAuth de type **TV et appareils à saisie limitée**.
 5. Copie l'identifiant et le secret dans `local.properties`, puis recompile.
@@ -261,7 +261,7 @@ L'accueil guidé t'aide ensuite à activer le service d'accessibilité de la tou
 - Il n'y a ni publicité, ni statistiques d'utilisation, ni serveur CatapulTV.
 - Les jetons de connexion restent sur la télé, dans le stockage privé de l'application.
 - L'accès à YouTube est en lecture seule.
-- La sauvegarde, en développement, est facultative. Elle n'accède qu'aux fichiers créés par CatapulTV dans ton Drive et ne contient aucun jeton.
+- La sauvegarde est facultative. Elle n'accède qu'aux fichiers créés par CatapulTV dans ton Drive et ne contient aucun jeton.
 
 Consulte la [politique de confidentialité](https://yourwebsquad.com/fr/apps/confidentialite/#catapultv).
 

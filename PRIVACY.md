@@ -8,11 +8,14 @@ Il n'est pas distribué au public.
 ## Données utilisées
 - **Compte Google (YouTube)**, accès en lecture seule (`youtube.readonly`) : abonnements, playlists,
   vidéos aimées et vidéos tendance, uniquement pour les afficher sur l'écran d'accueil de la télévision.
-- **Google Drive**, facultatif (`drive.file`) : si l'utilisateur active la sauvegarde, ses réglages (rangées, applis
-  choisies, ville de la météo, nom de la télévision) sont enregistrés dans un dossier « CatapulTV » de son propre Drive.
+- **Google Drive**, facultatif (`drive.file`) : si l'utilisateur active la sauvegarde, ses réglages (rangées, avec le
+  nom des bibliothèques et serveurs Plex et des playlists YouTube choisis, applis choisies, ville de la météo, nom et
+  identifiant de la télévision) sont enregistrés dans un dossier « CatapulTV » de son propre Drive.
   L'application ne peut voir aucun autre fichier.
 - **Compte Plex** : bibliothèques et éléments des serveurs Plex de l'utilisateur, pour les afficher.
 - **Météo** : prévisions publiques d'Environnement et Changement climatique Canada.
+- **Touche Home** : un service d'accessibilité reçoit les touches de la télécommande et ne réagit qu'à Home. Il
+  n'enregistre aucune touche, ne lit pas l'écran et n'envoie rien.
 
 ## Conservation et partage
 - Les jetons de connexion sont stockés **uniquement sur la télévision**, dans le stockage privé de l'application.
@@ -25,7 +28,7 @@ Il n'est pas distribué au public.
   y compris les exigences d'utilisation limitée (Limited Use).
 
 ## Révocation
-- Déconnexion depuis Réglages > Compte YouTube dans l'application, ou à tout moment sur
+- Déconnexion depuis Réglages > Compte YouTube ou Sauvegarde et télés dans l'application, ou à tout moment sur
   https://myaccount.google.com/permissions.
 - Désinstaller l'application efface toutes ses données de la télévision. Les réglages sauvegardés s'effacent en
   supprimant le dossier « CatapulTV » dans Google Drive.
