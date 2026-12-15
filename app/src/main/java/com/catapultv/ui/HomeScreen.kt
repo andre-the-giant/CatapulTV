@@ -285,10 +285,12 @@ fun HomeScreen(homePresses: Int = 0) {
                 onSettings = { settingsEntry = 0; settings = SettingsPage.MAIN },
                 onWeather = { settings = SettingsPage.WEATHER },
             )
+            val onHighlights = visibleRows.getOrNull(focusedRow)?.row?.kind == RowKind.HIGHLIGHTS
             Hero(
                 item = focusedItem,
                 direction = direction,
-                modifier = Modifier.padding(horizontal = Safe.horizontal).padding(top = 20.dp).weight(1f),
+                modifier = Modifier.padding(horizontal = Safe.horizontal).padding(top = HeroTopPadding).weight(1f),
+                highlights = onHighlights,
             )
             CompositionLocalProvider(LocalBringIntoViewSpec provides NoAutoScroll) {
                 LazyColumn(

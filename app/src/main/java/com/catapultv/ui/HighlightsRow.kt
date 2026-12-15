@@ -68,6 +68,11 @@ private const val SLIDE_MS = 8_000L
 internal val HighlightHeight = WideHeight
 internal val HighlightPosterWidth = HighlightHeight * 2 / 3
 
+internal val HighlightTopPadding = 10.dp
+
+/** Du haut de la rangée au bas de l'affiche : la vitrine y descend ses détails, alignés en bas avec l'affiche. */
+internal val HighlightBottom = HighlightTopPadding + HighlightHeight
+
 /**
  * Les highlights : un élément à la fois, son affiche et le bouton « Regarder » ; son titre, sa description et son image
  * sont dans la vitrine et le fond, comme pour les autres rangées. La sélection reste sur le bouton : ◀ ▶ changent
@@ -89,7 +94,7 @@ fun HighlightsRow(
     var focused by remember { mutableStateOf(false) }
 
     Row(
-        modifier.fillMaxWidth().padding(start = Safe.horizontal, end = Safe.horizontal, top = 10.dp, bottom = 12.dp)
+        modifier.fillMaxWidth().padding(start = Safe.horizontal, end = Safe.horizontal, top = HighlightTopPadding, bottom = 12.dp)
             .height(HighlightHeight),
         verticalAlignment = Alignment.Bottom,
     ) {

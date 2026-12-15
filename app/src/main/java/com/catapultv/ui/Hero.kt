@@ -18,10 +18,11 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
@@ -73,21 +74,32 @@ private val TitleSlide = 90.dp
 private val TitleMaxWidth = 460.dp
 private val TitleMaxHeight = 150.dp
 
+/** Espace entre les détails et la rangée, dessous. */
+private val DetailsGap = 10.dp
+
+/** Espace entre la barre du haut et la vitrine. */
+internal val HeroTopPadding = 20.dp
+
+/** Highlights : le titre est centré entre la météo et l'affiche, dont les marges avec la vitrine diffèrent. */
+private val CenteredTitleShift = (HighlightTopPadding - HeroTopPadding) / 2
+
 /** Ombre légère : le texte reste lisible sur l'image. */
 private val Readable = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), blurRadius = 4f))
 
 /**
  * La vitrine : en haut à gauche le titre en grand (logo du titre comme dans Plex, sinon le titre écrit),
  * en bas à droite, juste au-dessus des affiches, les infos, le résumé et les acteurs.
+ * [highlights] : la rangée des highlights est sélectionnée. Le titre est alors centré en hauteur entre la météo et
+ * l'affiche, et les détails descendent à droite de l'affiche, alignés en bas avec elle.
  */
 @Composable
-fun Hero(item: MediaItem?, direction: Int, modifier: Modifier = Modifier) {
+fun Hero(item: MediaItem?, direction: Int, modifier: Modifier = Modifier, highlights: Boolean = false) {
     val slide = with(LocalDensity.current) { TitleSlide.roundToPx() }
     val context = LocalContext.current
     // Le titre ne change qu'une fois son logo chargé : l'ancien part tout de suite, le nouveau entre
     // (glissé + fondu) avec son logo déjà prêt. Sans logo, ou s'il tarde plus de 2 s : le titre écrit.
     var title by remember { mutableStateOf<TitleContent?>(null) }
-    LaunchedEffect(item?.id) {
+    LaunchedEffect(item?.id, highlights) {
         title = null
         val current = item ?: return@LaunchedEffect
         // Appli avec un logo : rien ici (son logo est en grand à la place de l'image) ; sans logo, son nom.
@@ -100,7 +112,7 @@ fun Hero(item: MediaItem?, direction: Int, modifier: Modifier = Modifier) {
                 (result as? SuccessResult)?.image?.toBitmap()?.asImageBitmap()
             }
         }
-        title = TitleContent(current.id, current.title, logo)
+        title = TitleContent(current.id, current.title, logo, centered = highlights)
     }
     Box(modifier.fillMaxWidth()) {
         // Titre : glisse depuis le côté où l'on va (droite → arrive de la droite) en apparaissant ;
@@ -118,30 +130,40 @@ fun Hero(item: MediaItem?, direction: Int, modifier: Modifier = Modifier) {
             },
             modifier = Modifier.align(Alignment.TopStart),
             label = "title",
-        ) { current -> if (current != null) HeroTitle(current) }
+        ) { current ->
+            if (current != null) Box(
+                Modifier.fillMaxHeight().offset(y = if (current.centered) CenteredTitleShift else 0.dp),
+                contentAlignment = if (current.centered) Alignment.CenterStart else Alignment.TopStart,
+            ) { HeroTitle(current) }
+        }
 
         // Description : apparaît ensuite, une fois le titre et l'image arrivés.
         AnimatedContent(
-            targetState = item,
+            // La position va avec l'élément : en changeant de rangée, l'ancien texte s'efface sans bouger.
+            targetState = item to if (highlights) HighlightBottom else -DetailsGap,
             transitionSpec = {
                 // clip = false : le voile flou déborde du bloc, il ne doit pas être coupé pendant le fondu.
                 fadeIn(tween(300, delayMillis = 280)) togetherWith fadeOut(tween(150)) using SizeTransform(clip = false)
             },
-            modifier = Modifier.align(Alignment.BottomEnd).fillMaxWidth(0.42f).padding(bottom = 10.dp),
+            modifier = Modifier.align(Alignment.BottomEnd).fillMaxWidth(0.42f),
             label = "details",
-        ) { current -> if (current != null && current.appPackage == null) HeroDetails(current) } // appli : OK suffit
+        ) { (current, drop) ->
+            // Appli : pas de détails, OK suffit.
+            if (current != null && current.appPackage == null) Box(Modifier.offset(y = drop)) { HeroDetails(current) }
+        }
     }
 }
 
 /** Le titre en grand : le logo s'il existe ; le texte reste affiché pendant son chargement ou s'il échoue. */
-/** Ce que montre le titre : le logo (déjà chargé) ou, à défaut, le titre écrit. */
-private class TitleContent(val id: String, val text: String, val logo: ImageBitmap?)
+/** Ce que montre le titre : le logo (déjà chargé) ou, à défaut, le titre écrit ; [centered] : centré en hauteur. */
+private class TitleContent(val id: String, val text: String, val logo: ImageBitmap?, val centered: Boolean)
 
 @Composable
 private fun HeroTitle(title: TitleContent) {
     if (title.logo != null) {
         Image(
-            title.logo, contentDescription = title.text, contentScale = ContentScale.Fit, alignment = Alignment.TopStart,
+            title.logo, contentDescription = title.text, contentScale = ContentScale.Fit,
+            alignment = if (title.centered) Alignment.CenterStart else Alignment.TopStart,
             modifier = Modifier.width(TitleMaxWidth).height(TitleMaxHeight),
         )
     } else {
