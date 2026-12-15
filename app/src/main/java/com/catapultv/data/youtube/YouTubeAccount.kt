@@ -1,6 +1,7 @@
 package com.catapultv.data.youtube
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,37 +26,27 @@ data class GoogleDeviceCode(
 )
 
 /**
- * Le compte Google de l'utilisateur, pour YouTube : connexion « TV » (code à saisir sur google.com/device),
- * jetons gardés sur la télé uniquement (préférences privées), jeton d'accès renouvelé automatiquement.
- * YouTube en lecture seule (youtube.readonly) ; Drive (drive.file : seulement les fichiers créés par CatapulTV)
- * uniquement si l'utilisateur demande la sauvegarde de ses réglages.
+ * Une connexion au compte Google de l'utilisateur, façon « TV » (code à saisir sur google.com/device), pour un seul
+ * accès [scope]. Jetons gardés sur la télé uniquement (préférences privées [prefsName]), renouvelés automatiquement.
+ * YouTube et Drive sont deux connexions séparées : Google refuse de les accorder ensemble
+ * (« scopes that cannot be requested together », vu le 2026-12-14).
  */
-class YouTubeAccount(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("youtube", Context.MODE_PRIVATE)
+open class GoogleAccount(context: Context, prefsName: String, private val scope: String, private val label: String) {
+    protected val prefs: SharedPreferences = context.applicationContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
     private val mutex = Mutex()
 
-    /** Identifiants Google présents dans la compilation (local.properties). Sans eux, pas de YouTube. */
+    /** Identifiants Google présents dans la compilation (local.properties). Sans eux, ni YouTube ni Drive. */
     val configured: Boolean = BuildConfig.YOUTUBE_CLIENT_ID.isNotBlank() && BuildConfig.YOUTUBE_CLIENT_SECRET.isNotBlank()
 
     var connected by mutableStateOf(prefs.getString(KEY_REFRESH, null) != null)
         private set
 
-    /** Nom de la chaîne du compte connecté, pour l'afficher dans les réglages. */
-    var accountName by mutableStateOf(prefs.getString(KEY_NAME, null))
-        private set
-
-    /** L'utilisateur a accordé l'accès à Drive (sauvegarde des réglages). */
-    var driveGranted by mutableStateOf(DRIVE_SCOPE in prefs.getString(KEY_SCOPES, null).orEmpty())
-        private set
-
-    val api = YouTubeApi(::accessToken)
-
     // --- Connexion par code ---
 
-    suspend fun createDeviceCode(withDrive: Boolean = false): GoogleDeviceCode {
+    suspend fun createDeviceCode(): GoogleDeviceCode {
         val o = Http.postForm(
             "https://oauth2.googleapis.com/device/code",
-            mapOf("client_id" to BuildConfig.YOUTUBE_CLIENT_ID, "scope" to if (withDrive) "$SCOPE $DRIVE_SCOPE" else SCOPE),
+            mapOf("client_id" to BuildConfig.YOUTUBE_CLIENT_ID, "scope" to scope),
         ).json()
         return GoogleDeviceCode(
             deviceCode = o.getString("device_code"),
@@ -70,7 +61,7 @@ class YouTubeAccount(context: Context) {
      * Attend que l'utilisateur ait saisi le code. Renvoie vrai une fois connecté,
      * faux si le code a expiré ou si l'utilisateur a refusé.
      */
-    suspend fun awaitLogin(code: GoogleDeviceCode): Boolean {
+    open suspend fun awaitLogin(code: GoogleDeviceCode): Boolean {
         val deadline = System.currentTimeMillis() + code.expiresInSeconds * 1000L
         var interval = code.intervalSeconds.coerceAtLeast(2)
         while (System.currentTimeMillis() < deadline) {
@@ -87,25 +78,19 @@ class YouTubeAccount(context: Context) {
                     acceptErrors = true,
                 ).json()
             } catch (e: IOException) {
-                Log.w(TAG, "YouTube, connexion : ${e.message}")
+                Log.w(TAG, "$label, connexion : ${e.message}")
                 continue // réseau : on réessaie au prochain tour
             }
             when (response.optString("error")) {
                 "" -> {
                     saveTokens(response)
-                    // Ce que l'utilisateur a vraiment coché sur la page de Google.
-                    val scopes = response.optString("scope")
-                    prefs.edit().putString(KEY_SCOPES, scopes).apply()
-                    driveGranted = DRIVE_SCOPE in scopes
                     connected = true
-                    accountName = runCatching { api.myChannelName() }.getOrNull()
-                    prefs.edit().putString(KEY_NAME, accountName).apply()
                     return true
                 }
                 "authorization_pending" -> Unit
                 "slow_down" -> interval += 5
                 else -> {
-                    Log.w(TAG, "YouTube, connexion refusée : ${response.optString("error")}")
+                    Log.w(TAG, "$label, connexion refusée : ${response.optString("error")}")
                     return false
                 }
             }
@@ -113,11 +98,9 @@ class YouTubeAccount(context: Context) {
         return false
     }
 
-    fun disconnect() {
+    open fun disconnect() {
         prefs.edit().clear().apply()
         connected = false
-        driveGranted = false
-        accountName = null
     }
 
     // --- Jeton d'accès ---
@@ -126,7 +109,7 @@ class YouTubeAccount(context: Context) {
     suspend fun accessToken(): String = mutex.withLock {
         val current = prefs.getString(KEY_ACCESS, null)
         if (current != null && System.currentTimeMillis() < prefs.getLong(KEY_EXPIRY, 0)) return current
-        val refresh = prefs.getString(KEY_REFRESH, null) ?: throw YouTubeAuthException("Compte YouTube non connecté")
+        val refresh = prefs.getString(KEY_REFRESH, null) ?: throw YouTubeAuthException("Compte $label non connecté")
         val response = Http.postForm(
             TOKEN_URL,
             mapOf(
@@ -139,9 +122,9 @@ class YouTubeAccount(context: Context) {
         ).json()
         if (response.optString("error") == "invalid_grant") {
             disconnect()
-            throw YouTubeAuthException("Accès YouTube retiré : reconnecte le compte dans les réglages")
+            throw YouTubeAuthException("Accès $label retiré : reconnecte le compte dans les réglages")
         }
-        if (response.has("error")) throw IOException("YouTube, jeton : ${response.optString("error")}")
+        if (response.has("error")) throw IOException("$label, jeton : ${response.optString("error")}")
         saveTokens(response)
         response.getString("access_token")
     }
@@ -157,13 +140,40 @@ class YouTubeAccount(context: Context) {
 
     private companion object {
         const val TAG = "CatapulTV"
-        const val SCOPE = "https://www.googleapis.com/auth/youtube.readonly"
-        const val DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file"
         const val TOKEN_URL = "https://oauth2.googleapis.com/token"
         const val KEY_ACCESS = "access_token"
         const val KEY_REFRESH = "refresh_token"
         const val KEY_EXPIRY = "expiry"
-        const val KEY_SCOPES = "scopes"
+    }
+}
+
+/** Le compte YouTube, en lecture seule, avec le nom de sa chaîne. */
+class YouTubeAccount(context: Context) :
+    GoogleAccount(context, "youtube", "https://www.googleapis.com/auth/youtube.readonly", "YouTube") {
+
+    /** Nom de la chaîne du compte connecté, pour l'afficher dans les réglages. */
+    var accountName by mutableStateOf(prefs.getString(KEY_NAME, null))
+        private set
+
+    val api = YouTubeApi(::accessToken)
+
+    override suspend fun awaitLogin(code: GoogleDeviceCode): Boolean {
+        if (!super.awaitLogin(code)) return false
+        accountName = runCatching { api.myChannelName() }.getOrNull()
+        prefs.edit().putString(KEY_NAME, accountName).apply()
+        return true
+    }
+
+    override fun disconnect() {
+        super.disconnect()
+        accountName = null
+    }
+
+    private companion object {
         const val KEY_NAME = "account_name"
     }
 }
+
+/** Google Drive, pour la sauvegarde des réglages : seulement les fichiers créés par CatapulTV. Facultatif. */
+class DriveAccount(context: Context) :
+    GoogleAccount(context, "drive", "https://www.googleapis.com/auth/drive.file", "Google Drive")

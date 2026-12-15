@@ -193,13 +193,13 @@ private fun BackupStep(
         else -> StepFrame(
             state, "As-tu déjà utilisé CatapulTV ?",
             listOf(
-                "Connecte ton compte Google pour retrouver les réglages d'une installation antérieure ou d'une autre télé. " +
+                "Connecte Google Drive pour retrouver les réglages d'une installation antérieure ou d'une autre télé. " +
                     "Si c'est la première fois, tes réglages y seront sauvegardés.",
                 "CatapulTV les garde dans un dossier « CatapulTV » de ton Google Drive et ne voit que ce dossier. " +
-                    "Le même compte sert à YouTube, en lecture seule.",
+                    "YouTube se connecte à part, un peu plus loin.",
             ),
             buttons = listOf(
-                "Connecter mon compte Google" to { launch { homeRows.loginYouTube(withDrive = true); sync.afterLogin() } },
+                "Connecter Google Drive" to { launch { if (homeRows.loginDrive()) sync.afterLogin() } },
                 "Passer" to state::next,
             ),
             note = "Tu pourras le faire plus tard dans Réglages > Sauvegarde et télés.",

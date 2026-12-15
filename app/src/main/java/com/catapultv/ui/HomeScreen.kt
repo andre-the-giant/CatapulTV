@@ -101,7 +101,7 @@ fun HomeScreen() {
     // Sauvegarde et synchro : à chaque retour sur l'accueil (donc après chaque changement), puis toutes les 5 minutes,
     // seulement quand CatapulTV est à l'écran. Sans Drive connecté, `sync` ne fait rien.
     val homeVisible = settings == SettingsPage.NONE && !onboarding.active && homeRows.editor == null &&
-        homeRows.appsEditor == null && homeRows.editorLoading == null && homeRows.youtubeLogin == null
+        homeRows.appsEditor == null && homeRows.editorLoading == null && homeRows.googleLogin == null
     LaunchedEffect(homeVisible) {
         val activity = context as? ComponentActivity
         if (homeVisible && activity != null) activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -118,7 +118,11 @@ fun HomeScreen() {
         if (!onboarding.active) settings = SettingsPage.MAIN
     }
     homeRows.plexLogin?.let { DeviceLoginScreen("Connexion à Plex", it, PlexLoginHint, cancelLogin); return }
-    homeRows.youtubeLogin?.let { DeviceLoginScreen("Connexion à Google", it, if (it.withDrive) DriveLoginHint else YouTubeLoginHint, cancelLogin); return }
+    homeRows.googleLogin?.let {
+        if (it.forDrive) DeviceLoginScreen("Connexion à Google Drive", it, DriveLoginHint, cancelLogin)
+        else DeviceLoginScreen("Connexion à YouTube", it, YouTubeLoginHint, cancelLogin)
+        return
+    }
     // Une installation antérieure a été trouvée dans Drive : la proposer avant tout le reste.
     sync.offer?.let { found ->
         RestoreScreen(sync, found, firstTime = onboarding.active, launchAction) { restored ->
@@ -165,8 +169,8 @@ fun HomeScreen() {
         }
         SettingsPage.BACKUP -> {
             BackupScreen(
-                sync, googleConnected = homeRows.youtube.connected, launch = { action -> scope.launch { action() } },
-                onConnect = { launchAction { homeRows.loginYouTube(withDrive = true); sync.afterLogin() } },
+                sync, launch = { action -> scope.launch { action() } },
+                onConnect = { launchAction { if (homeRows.loginDrive()) sync.afterLogin() } },
                 onClose = { settings = SettingsPage.MAIN },
             )
             return

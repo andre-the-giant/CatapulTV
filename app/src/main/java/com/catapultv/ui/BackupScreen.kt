@@ -32,7 +32,6 @@ fun backupValue(sync: SettingsSync): String = when {
 @Composable
 fun BackupScreen(
     sync: SettingsSync,
-    googleConnected: Boolean,
     launch: (suspend () -> Unit) -> Unit,
     onConnect: () -> Unit,
     onClose: () -> Unit,
@@ -42,6 +41,7 @@ fun BackupScreen(
     var choosing by remember { mutableStateOf<SettingsGroup?>(null) }
     var nothingFound by remember { mutableStateOf(false) }
     var confirmAll by remember { mutableStateOf(false) }
+    var confirmLogout by remember { mutableStateOf(false) }
     BackHandler { if (choosing != null) choosing = null else onClose() }
 
     choosing?.let { group ->
@@ -70,8 +70,7 @@ fun BackupScreen(
                 SettingsItem(
                     MenuIcon.BACKUP, "Connecter Google Drive", "",
                     "Tes rangées, tes applis et ta ville seront gardées dans un dossier « CatapulTV » de ton Drive. " +
-                        "CatapulTV ne voit que ce dossier, rien d'autre." +
-                        if (googleConnected) " Ton compte Google est à reconnecter une fois : sur la page de Google, coche bien l'accès à Drive." else "",
+                        "CatapulTV ne voit que ce dossier, rien d'autre. C'est une connexion à part de celle de YouTube.",
                     onClick = onConnect,
                 ),
             ),
@@ -135,6 +134,15 @@ fun BackupScreen(
                 if (nothingFound) "Aucune sauvegarde lisible pour l'instant."
                 else "Copier sur cette télé les réglages sauvegardés par l'une de tes télés.",
                 onClick = { launch { nothingFound = !sync.openOffer() } },
+            )
+        )
+        add(
+            SettingsItem(
+                MenuIcon.POWER, "Déconnecter Google Drive", "",
+                if (confirmLogout) "OK encore une fois pour arrêter la sauvegarde sur cette télé."
+                else "Arrêter la sauvegarde et la synchro sur cette télé. Les fichiers déjà dans ton Drive y restent.",
+                onClick = { if (confirmLogout) sync.disconnect() else confirmLogout = true },
+                onFocusLost = { confirmLogout = false },
             )
         )
     }
