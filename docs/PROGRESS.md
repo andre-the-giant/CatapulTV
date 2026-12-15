@@ -41,7 +41,7 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 | 9 | Météo : sans ville pas de météo, alertes Environnement Canada, page Météo 5 jours | ✅ codé (pas encore vu sur la télé) |
 | 10 | Accueil guidé au premier lancement (8 écrans), Plex devenu facultatif | ✅ codé (pas encore vu sur la télé) |
 | 11 | Menus « Ciné ambiant » (direction 1 choisie le 2026-12-14, voir plus bas) | ✅ installé sur les deux télés |
-| 12 | Sauvegarde des réglages dans Google Drive, reprise après réinstallation, synchro entre télés | ✅ codé, installé ; reste à connecter Drive pour de vrai |
+| 12 | Sauvegarde des réglages dans Google Drive, reprise après réinstallation, synchro entre télés | ✅ sauvegarde confirmée sur le Chromecast ; reprise et synchro avec la Sony à confirmer |
 
 ## Passage sous Your Web Squad (2026-12-14 ; site et Google Cloud faits, reste la télé)
 - **Identifiant de l'appli** : `com.yourwebsquad.catapultv` (`applicationId`) ; le code garde `namespace`/paquets `com.catapultv`. D'où les commandes adb avec le nom complet de la classe (`…catapultv/com.catapultv.MainActivity`). Sur la télé, c'est une nouvelle appli : **désinstaller l'ancienne** (`adb uninstall com.catapultv`), refaire l'accueil guidé, Plex, YouTube, la ville, la réactiver comme écran d'accueil et réactiver le service d'accessibilité.
@@ -137,7 +137,7 @@ Issue de UI UX Pro Max (style « Modern Dark Cinema », adapté : angles droits,
 - **Synchro** : groupe par groupe ; la version partagée la plus récente gagne. « Synchroniser toutes mes télés » entraîne les autres télés, sauf un groupe réglé chez elles après cette demande. Lecture à chaque retour sur l'accueil et toutes les 5 minutes, appli à l'écran seulement.
 - Applis absentes d'une télé : gardées en réserve (`keepMissingApps`).
 - `allowBackup="false"` : sans ça, Android pouvait copier les préférences, jetons compris, dans la sauvegarde Google.
-- **Pas encore testé avec un vrai compte** : lecture et écriture dans Drive. Écrans vus par adb (fausses sauvegardes dans une version d'essai).
+- **Confirmé avec un vrai compte (2026-12-14, 22 h 13)** : connexion Drive et écriture du fichier, sur le Chromecast. Pas encore vu dans les journaux : la Sony qui reprend ou synchronise ces réglages.
 
 ## Tests automatiques
 - `./gradlew testDebugUnitTest` (20 tests) : villes, météo (vraie réponse de Kingston dans `app/src/test/resources`), rangées enregistrées, règles de synchro.
@@ -154,7 +154,7 @@ Issue de UI UX Pro Max (style « Modern Dark Cinema », adapté : angles droits,
 - **Bug de la dernière rangée** : elle ne montait pas en haut (rangée précédente visible par-dessus la vitrine), car la marge basse supposait une rangée d'affiches (190 dp) et une rangée YouTube est moins haute. Marge = `RowsAreaHeight`. Vérifié : descente jusqu'en bas, droite, remontée.
 
 ## Journal (une ligne par session, la plus récente en haut)
-- 2026-12-14 (21 h 30 à 22 h) : touche Home interceptée, ouverture au démarrage, premiers tests, étape 12 (sauvegarde et synchro Drive). Installé sur les deux télés, service Home actif sur les deux. La Sony n'était pas figée : elle attend à l'étape 1 de l'accueil guidé. PROCHAINE SESSION : connecter Drive sur les deux télés, vérifier sauvegarde et synchro, télé éteinte/rallumée, aspect des nouveaux écrans.
+- 2026-12-14 (21 h 30 à 22 h) : touche Home interceptée, ouverture au démarrage, premiers tests, étape 12 (sauvegarde et synchro Drive). Installé sur les deux télés, service Home actif sur les deux. La Sony n'était pas figée : elle attend à l'étape 1 de l'accueil guidé. Drive et YouTube séparés en deux connexions, sauvegarde confirmée par l'utilisateur. PROCHAINE SESSION : vérifier reprise et synchro avec la Sony, télé éteinte/rallumée, aspect des nouveaux écrans.
 - 2026-12-14 (nuit) : `README.md` écrit (présentation, architecture, environnement local). À faire : remplacer `LIEN_DU_STORE` par la fiche Google Play, retirer les mentions « en développement » quand la sauvegarde Drive sera prête, mettre à jour `PRIVACY.md`.
 - 2026-12-14 (nuit) : site en ligne, projet Google Cloud transféré à YWS (propriétaire, Branding avec pages en anglais, domaine yourwebsquad.com). L'utilisateur signale l'appli figée sur la télé (ancienne `com.catapultv`, pas diagnostiqué). PROCHAINE SESSION : diagnostiquer le blocage, désinstaller `com.catapultv`, installer `com.yourwebsquad.catapultv`, tout reconfigurer. Idée notée dans roadmap.md : touche Home et ouverture au démarrage façon Button Mapper.
 - 2026-12-14 (soir) : passage sous Your Web Squad commencé : pages CatapulTV sur yourwebsquad.com (branche playground poussée), identifiant `com.yourwebsquad.catapultv`, compilé. Télé éteinte. PROCHAINE SESSION : console Google Cloud (si pas faite), désinstaller `com.catapultv` sur la télé, installer la nouvelle appli, tout vérifier (liste « Reste à vérifier »).
@@ -181,7 +181,7 @@ Issue de UI UX Pro Max (style « Modern Dark Cinema », adapté : angles droits,
 - Fluidité (version optimisée) : rangée Applis 27 ms, 0,9 % en retard ; rangée Plex 29 ms, 9,5 % (comme avant).
 
 ## Reste à vérifier à l'œil
-- **Drive** : ajouter `drive.file` dans la console Google (Data Access) et retirer `drive.appdata` ; connecter Drive sur une télé (fichier créé ?), puis sur l'autre (« Réglages retrouvés » proposé ?), changer une rangée partagée et la voir arriver.
+- **Drive, 2e télé** : connecter Drive sur la Sony (accueil guidé, étape 3) : « Réglages retrouvés » proposé ? Puis changer une rangée partagée et la voir arriver sur l'autre télé.
 - Démarrage : télé débranchée puis rebranchée, CatapulTV s'ouvre ; touche Home avec la vraie télécommande.
 - Alertes météo : la ville de Québec en avait deux le 2026-12-14 (requête vérifiée, affichage à voir).
 - Accueil guidé : chaque écran, clavier de la télé sur l'étape Ville, code QR lisible au téléphone, logo. Page Météo et carré d'alerte (trouver une ville avec une alerte en cours pour tester).
