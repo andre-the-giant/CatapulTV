@@ -60,6 +60,15 @@ OK sur [réglages] ouvre les Réglages de CatapulTV (applis, rangées, réglages
 - Touche **Home** ramène CatapulTV (service d'accessibilité, comme LTvLauncher).
 - JAMAIS désactiver le paquet d'accueil Google TV : ça a planté la télé.
 
+## Touche Home et démarrage, façon Button Mapper (idée du 2026-12-14, pas encore validée)
+Button Mapper passe lui aussi par un service d'accessibilité : tout se fait dans notre `HomeButtonService`, sans autre autorisation.
+- **Intercepter la vraie touche Home** (fini le court passage par l'accueil Google TV) : dans `home_button_service.xml`, `canRequestFilterKeyEvents="true"` + drapeau `flagRequestFilterKeyEvents` ; dans le service, `onKeyEvent` sur KEYCODE_HOME : lancer CatapulTV et bloquer la touche. Garder la méthode actuelle (accueil Google TV au premier plan → relancer CatapulTV) en secours.
+  - Risque : Button Mapper ne gère pas Home sur cette télé (seulement le volume), LTvLauncher y arrivait. Tester **à la télécommande** : les touches envoyées par adb ne passent pas par ce filtre.
+  - L'appui long sur Home ouvre le panneau rapide de Google TV : ne réagir qu'à l'appui court pour le garder.
+- **Ouvrir CatapulTV quand la télé s'allume** : Android 14 interdit d'ouvrir une appli depuis l'arrière-plan (un simple récepteur BOOT_COMPLETED ne suffit pas), sauf depuis un service d'accessibilité actif. Le service est relancé au démarrage : ouvrir CatapulTV dans `onServiceConnected`. Normalement, la méthode actuelle devrait déjà le faire à l'affichage de l'accueil Google TV ; si ce n'est pas le cas, le service est sans doute prêt trop tard.
+- Réglage « Ouvrir CatapulTV au démarrage » (oui/non) dans Réglages.
+- Environ 30 lignes. À tester après la réinstallation sous `com.yourwebsquad.catapultv` : télécommande, puis télé éteinte et rallumée.
+
 ## Plusieurs télés : réglages partagés par Google Drive (décidé le 2026-12-14)
 Quelqu'un qui installe CatapulTV sur plusieurs télés doit pouvoir retrouver ses réglages sans tout refaire.
 - **Ce qui passe d'une télé à l'autre** : rangées de l'accueil (ordre, sources), applis choisies, ville de la météo. Une appli choisie mais absente sur l'autre télé est gardée en réserve, sans tuile vide.
