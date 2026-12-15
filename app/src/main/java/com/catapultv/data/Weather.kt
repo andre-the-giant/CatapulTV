@@ -109,7 +109,7 @@ object WeatherRepository {
             .sortedBy { order.indexOf(it.type).let { i -> if (i < 0) order.size else i } }
     }
 
-    private fun parse(p: JSONObject, dayCount: Int): Weather {
+    internal fun parse(p: JSONObject, dayCount: Int): Weather {
         val current = p.optJSONObject("currentConditions")
         val now = WeatherNow(
             temperature = current?.optJSONObject("temperature")?.fr()?.toDoubleOrNull()?.roundToInt(),

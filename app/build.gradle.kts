@@ -60,4 +60,7 @@ dependencies {
     implementation("androidx.palette:palette-ktx:1.1.0")
     // Code QR de l'écran de fin de l'accueil guidé (lien vers Your Web Squad).
     implementation("com.google.zxing:core:3.5.3")
+    // Tests sur le Mac (./gradlew testDebugUnitTest) ; org.json : le vrai, car celui d'Android est vide hors de la télé.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517")
 }
