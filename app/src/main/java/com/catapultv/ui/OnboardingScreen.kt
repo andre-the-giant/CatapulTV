@@ -91,8 +91,9 @@ fun OnboardingScreen(
     cityStore: CityStore,
     sync: SettingsSync,
     launch: (suspend () -> Unit) -> Unit,
+    onLeave: () -> Unit, // Retour à la première étape, quand l'accueil guidé a été rouvert depuis les réglages
 ) {
-    BackHandler { state.back() }
+    BackHandler { if (state.back()) onLeave() }
     when (state.step) {
         OnboardingStep.HOME_KEY -> HomeKeyStep(state)
         OnboardingStep.PRIVACY -> PrivacyStep(state)
@@ -344,7 +345,7 @@ private fun HomeKeyStep(state: OnboardingState) {
             },
             "Plus tard" to state::next,
         ),
-        note = if (enabled) null else "Dans les réglages : CatapulTV — touche Home > Activer, puis Retour pour revenir ici.",
+        note = if (enabled) "Retour ou Home pour quitter l'accueil guidé.".takeIf { state.reopened } else "Dans les réglages : CatapulTV — touche Home > Activer, puis Retour pour revenir ici.",
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(12.dp).background(if (enabled) Accent else AlertRed))

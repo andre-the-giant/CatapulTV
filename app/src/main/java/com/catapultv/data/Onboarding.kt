@@ -23,6 +23,10 @@ class OnboardingState(context: Context) {
     var step by mutableStateOf(OnboardingStep.entries.first())
         private set
 
+    /** Rouvert depuis les réglages (pas le premier lancement) : on peut alors en sortir avec Retour ou Home. */
+    var reopened by mutableStateOf(false)
+        private set
+
     /** Étape « ville » : ce qui a été tapé, et si l'on est sur l'écran de confirmation. */
     var cityQuery by mutableStateOf("")
     var confirmingCity by mutableStateOf(false)
@@ -39,13 +43,25 @@ class OnboardingState(context: Context) {
         step = if (restored) OnboardingStep.PLEX else OnboardingStep.CITY
     }
 
-    fun back() {
-        if (step == OnboardingStep.CITY && confirmingCity) { confirmingCity = false; return }
-        OnboardingStep.entries.getOrNull(step.ordinal - 1)?.let { step = it }
+    /** Retour. Vrai si l'on vient de sortir de l'accueil guidé (première étape, rouvert depuis les réglages). */
+    fun back(): Boolean {
+        if (step == OnboardingStep.CITY && confirmingCity) { confirmingCity = false; return false }
+        val previous = OnboardingStep.entries.getOrNull(step.ordinal - 1) ?: return leave()
+        step = previous
+        return false
+    }
+
+    /** Quitte l'accueil guidé s'il a été rouvert depuis les réglages ; au premier lancement, ne fait rien (faux). */
+    fun leave(): Boolean {
+        if (!active || !reopened) return false
+        active = false
+        reopened = false
+        return true
     }
 
     fun finish() {
         active = false
+        reopened = false
         prefs.edit().putBoolean(KEY_DONE, true).apply()
     }
 
@@ -53,6 +69,7 @@ class OnboardingState(context: Context) {
     fun restart() {
         step = OnboardingStep.entries.first()
         confirmingCity = false
+        reopened = true
         active = true
     }
 

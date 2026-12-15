@@ -139,8 +139,13 @@ Issue de UI UX Pro Max (style « Modern Dark Cinema », adapté : angles droits,
 - `allowBackup="false"` : sans ça, Android pouvait copier les préférences, jetons compris, dans la sauvegarde Google.
 - **Confirmé avec un vrai compte (2026-12-14, 22 h 13)** : connexion Drive et écriture du fichier, sur le Chromecast. Pas encore vu dans les journaux : la Sony qui reprend ou synchronise ces réglages.
 
+## Correctifs du 2026-12-14, fin de soirée (accueil guidé, attente Plex)
+- **Accueil guidé rouvert depuis les Réglages** (`OnboardingState.reopened`) : Retour à l'étape 1 ramène aux Réglages, Home ramène à l'accueil (`MainActivity.onNewIntent` → `homePresses`). Au premier lancement, rien ne change : on ne peut pas en sortir.
+- **Attente Plex** : un serveur éteint (« BRAD ») faisait attendre environ 1 min 30 sur « Choisir les rangées », Retour bloqué. Maintenant `firstReachable` (testé) : 10 s au plus par serveur, et 2,5 s de grâce pour une meilleure adresse dès qu'une a répondu ; catalogue 12 s au plus par serveur ; Retour annule le chargement.
+- Règle : les requêtes réseau bloquantes tournent dans une portée à part (`background`) ; sinon une annulation attend la fin de la requête. Annuler un écran n'annule pas la recherche d'un serveur : d'autres rangées peuvent l'attendre.
+
 ## Tests automatiques
-- `./gradlew testDebugUnitTest` (20 tests) : villes, météo (vraie réponse de Kingston dans `app/src/test/resources`), rangées enregistrées, règles de synchro.
+- `./gradlew testDebugUnitTest` (24 tests) : villes, météo (vraie réponse de Kingston dans `app/src/test/resources`), rangées enregistrées, règles de synchro, choix de l'adresse Plex.
 
 ## Performances (2026-12-13, important)
 - Mesuré : 600 ms par image au départ → **~30 ms** (5-9 % d'images en retard). Causes trouvées, dans l'ordre :
