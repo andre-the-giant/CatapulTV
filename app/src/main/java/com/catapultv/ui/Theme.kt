@@ -10,6 +10,8 @@ import androidx.tv.material3.darkColorScheme
  * L'interface reste neutre (blanc à plusieurs opacités) : ce sont les images qui colorent.
  */
 val Accent = Color(0xFFA9C8FF)
+/** Bouton d'action principal (« Regarder ») : le rose du logo Your Web Squad. */
+val ActionPink = Color(0xFFFF0060)
 val TextSecondary = Color(0xFFB8B8C0)
 
 /** Marges de sécurité TV (~5 % : certaines télés rognent les bords). */

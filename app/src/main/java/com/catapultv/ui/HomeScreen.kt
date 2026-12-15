@@ -69,8 +69,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Hauteur d'une rangée (affiches + marges), pour que la dernière puisse se caler en haut. */
 private val RowHeight = 190.dp
 
-/** Zone des rangées, en bas de l'écran : une rangée complète + juste le haut de la suivante. */
-private val RowsAreaHeight = RowHeight + 28.dp
+/**
+ * Zone des rangées, en bas de l'écran : une rangée complète + juste le haut de la suivante. Hauteur exacte des
+ * highlights et de la rangée « Applis » ensemble : sous les icônes, il reste 12 dp, comme au-dessus de la météo.
+ */
+private val RowsAreaHeight = RowHeight + 36.dp
 
 private const val SYNC_EVERY_MS = 5 * 60_000L
 

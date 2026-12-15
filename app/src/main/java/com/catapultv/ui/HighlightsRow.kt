@@ -142,10 +142,10 @@ fun HighlightsRow(
                     },
             )
             Spacer(Modifier.height(14.dp))
-            // Un petit carré par élément, celui affiché en clair.
+            // Un petit carré par élément, celui affiché en rose.
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 repeat(items.size) { i ->
-                    Box(Modifier.size(6.dp).background(Color.White.copy(alpha = if (i == index) 0.9f else 0.25f)))
+                    Box(Modifier.size(6.dp).background(if (i == index) ActionPink else Color.White.copy(alpha = 0.25f)))
                 }
             }
         }
@@ -184,22 +184,26 @@ private fun HighlightPoster(item: MediaItem, direction: Int) {
     }
 }
 
+/** Rose plein quand il est sélectionné, sombre et translucide sinon (la sélection est dans la barre du haut). */
 @Composable
 private fun WatchButton(onClick: () -> Unit, modifier: Modifier) {
     Surface(
         onClick = onClick,
         modifier = modifier.height(46.dp),
         shape = ClickableSurfaceDefaults.shape(RectangleShape),
-        colors = glassColors(),
-        border = glassBorder(),
-        scale = glassScale(),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = ActionPink.copy(alpha = 0.4f), contentColor = Color.White,
+            focusedContainerColor = ActionPink, focusedContentColor = Color.White,
+            pressedContainerColor = ActionPink.copy(alpha = 0.8f), pressedContentColor = Color.White,
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
     ) {
         Row(
             Modifier.height(46.dp).padding(horizontal = 22.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            PlayIcon(MenuText)
-            Text("Regarder", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            PlayIcon(Color.White)
+            Text("Regarder", fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
