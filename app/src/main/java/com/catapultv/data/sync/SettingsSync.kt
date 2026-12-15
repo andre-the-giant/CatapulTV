@@ -34,7 +34,7 @@ sealed interface SyncStatus {
 class SettingsSync(context: Context, private val homeRows: HomeRows, private val city: CityStore) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("sync", Context.MODE_PRIVATE)
-    private val account = homeRows.youtube
+    private val account = homeRows.drive
     private val drive = DriveFiles(account::accessToken)
     private val mutex = Mutex()
     private val cache = HashMap<String, Pair<String, DeviceSettings?>>() // fichier → (date Drive, contenu)
@@ -45,7 +45,7 @@ class SettingsSync(context: Context, private val homeRows: HomeRows, private val
     val deviceName: String = Settings.Global.getString(app.contentResolver, Settings.Global.DEVICE_NAME)
         ?.takeIf { it.isNotBlank() } ?: Build.MODEL
 
-    val connected: Boolean get() = account.driveGranted
+    val connected: Boolean get() = account.connected
 
     var status by mutableStateOf<SyncStatus>(prefs.getLong(KEY_SAVED, 0).let { if (it > 0) SyncStatus.Saved(it) else SyncStatus.Idle })
         private set
@@ -111,6 +111,14 @@ class SettingsSync(context: Context, private val homeRows: HomeRows, private val
     }
 
     fun cancelOffer() { offer = null }
+
+    /** Arrête la sauvegarde sur cette télé ; les fichiers déjà dans Drive y restent. */
+    fun disconnect() {
+        account.disconnect()
+        offer = null
+        status = SyncStatus.Idle
+        prefs.edit().remove(KEY_SAVED).apply()
+    }
 
     /** Version des autres télés pour ce groupe, si elle existe et diffère de celle d'ici (il faut alors choisir). */
     fun conflict(group: SettingsGroup): GroupState? =
@@ -195,7 +203,7 @@ class SettingsSync(context: Context, private val homeRows: HomeRows, private val
             Log.w(TAG, "Drive : ${e.message} ${(e as? YouTubeHttpException)?.body?.take(300).orEmpty()}")
             status = SyncStatus.Failed(
                 when {
-                    e is YouTubeAuthException || (e as? YouTubeHttpException)?.code == 401 -> "Compte Google à reconnecter"
+                    e is YouTubeAuthException || (e as? YouTubeHttpException)?.code == 401 -> "Google Drive à reconnecter"
                     (e as? YouTubeHttpException)?.code == 403 -> "Accès refusé par Google Drive"
                     else -> "Google Drive ne répond pas"
                 }

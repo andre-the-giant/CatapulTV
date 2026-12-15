@@ -13,6 +13,8 @@ import com.catapultv.data.plex.PlexLibraries
 import com.catapultv.data.plex.PlexSession
 import com.catapultv.data.plex.PlexSource
 import com.catapultv.data.plex.PlexStore
+import com.catapultv.data.youtube.DriveAccount
+import com.catapultv.data.youtube.GoogleAccount
 import com.catapultv.data.youtube.SubscriptionFeedCache
 import com.catapultv.data.youtube.YouTubeAccount
 import com.catapultv.data.youtube.YouTubeContent
@@ -86,7 +88,7 @@ class AppsEditorState(
 /** [qrUrl] : adresse du code QR (connexion depuis le téléphone), null s'il n'y en a pas. */
 data class DeviceLogin(
     val code: String?, val url: String, val message: String, val qrUrl: String? = null,
-    val withDrive: Boolean = false, // connexion Google : l'accès à Drive est demandé aussi
+    val forDrive: Boolean = false, // connexion Google pour la sauvegarde (Drive) plutôt que pour YouTube
 )
 
 /** Issue d'une tentative de connexion à Plex avec un jeton. */
@@ -104,6 +106,7 @@ class HomeRows(context: Context) {
     private val appsStore = AppsStore(this.context)
     private val api = PlexApi(plexStore.clientId)
     val youtube = YouTubeAccount(this.context)
+    val drive = DriveAccount(this.context)
     private val feeds = SubscriptionFeedCache()
 
     /** Chargements des highlights : un serveur lent continue de répondre même si on ne l'attend plus. */
@@ -124,8 +127,8 @@ class HomeRows(context: Context) {
     var appsEditor by mutableStateOf<AppsEditorState?>(null)
         private set
 
-    /** Écran de connexion YouTube à afficher à la place de l'accueil, ou null. */
-    var youtubeLogin by mutableStateOf<DeviceLogin?>(null)
+    /** Écran de connexion Google (YouTube ou Drive) à afficher à la place de l'accueil, ou null. */
+    var googleLogin by mutableStateOf<DeviceLogin?>(null)
         private set
 
     /** Écran de connexion Plex à afficher à la place de l'accueil, ou null. */
@@ -261,34 +264,43 @@ class HomeRows(context: Context) {
     }
 
     /**
-     * Connexion du compte YouTube (Réglages) : code à saisir sur google.com/device, renouvelé s'il expire.
-     * Une fois connecté, ouvre « Rangées de l'accueil » pour y ajouter des rangées YouTube.
-     * [withDrive] : demande aussi l'accès à Drive (sauvegarde des réglages), sans ouvrir les rangées ensuite ; le compte
-     * déjà connecté le reste tant que la nouvelle connexion n'a pas abouti. Annuler la coroutine (Retour) ferme l'écran.
+     * Connexion du compte YouTube (Réglages). Une fois connecté, ouvre « Rangées de l'accueil » pour y ajouter des
+     * rangées YouTube. Annuler la coroutine (Retour) ferme l'écran.
      */
-    suspend fun loginYouTube(withDrive: Boolean = false) {
-        if (!youtube.configured || youtubeLogin != null) return
+    suspend fun loginYouTube() {
+        if (!loginGoogle(youtube, forDrive = false)) return
+        feeds.clear()
+        editRows()
+    }
+
+    /** Connexion de Google Drive (sauvegarde des réglages) : un code à part, YouTube n'est pas touché. */
+    suspend fun loginDrive(): Boolean = loginGoogle(drive, forDrive = true)
+
+    /** Code à saisir sur google.com/device, renouvelé s'il expire. Faux si la connexion n'est pas possible. */
+    private suspend fun loginGoogle(account: GoogleAccount, forDrive: Boolean): Boolean {
+        if (!account.configured || googleLogin != null) return false
         try {
             while (true) {
-                youtubeLogin = DeviceLogin(null, "", "Demande d'un code à Google…")
+                googleLogin = DeviceLogin(null, "", "Demande d'un code à Google…", forDrive = forDrive)
                 val code = try {
-                    youtube.createDeviceCode(withDrive)
+                    account.createDeviceCode()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Log.w(TAG, "YouTube, code : ${e.message}")
-                    youtubeLogin = DeviceLogin(null, "", "Google ne répond pas (${e.message}). Nouvel essai dans 30 secondes.")
+                    Log.w(TAG, "Google, code : ${e.message}")
+                    googleLogin = DeviceLogin(
+                        null, "", "Google ne répond pas (${e.message}). Nouvel essai dans 30 secondes.", forDrive = forDrive,
+                    )
                     delay(30_000)
                     continue
                 }
-                youtubeLogin = DeviceLogin(code.userCode, code.url, "", qrUrl = code.url.let { if (it.startsWith("http")) it else "https://$it" }, withDrive = withDrive)
-                if (youtube.awaitLogin(code)) break
+                val url = if (code.url.startsWith("http")) code.url else "https://${code.url}"
+                googleLogin = DeviceLogin(code.userCode, code.url, "", qrUrl = url, forDrive = forDrive)
+                if (account.awaitLogin(code)) return true
             }
         } finally {
-            youtubeLogin = null
+            googleLogin = null
         }
-        feeds.clear()
-        if (withDrive) showRows(savedSpecs()) else editRows()
     }
 
     /** Déconnecte YouTube (Réglages) : ses rangées affichent alors une carte d'explication. */
