@@ -213,10 +213,11 @@ internal fun RequestInitialFocus(target: FocusRequester) {
 /**
  * Écran de réglage pendant le chargement de ses données (bibliothèques Plex, applis installées) : même cadre,
  * lignes grisées qui pulsent à gauche, carrés d'attente et [message] à droite. Affiché tout de suite après OK.
+ * Retour = [onCancel].
  */
 @Composable
-fun EditorLoadingScreen(title: String, message: String) {
-    BackHandler {} // Quelques secondes : rien à annuler, et Retour ne doit pas quitter l'accueil guidé.
+fun EditorLoadingScreen(title: String, message: String, onCancel: () -> Unit) {
+    BackHandler(onBack = onCancel)
     val pulse = rememberInfiniteTransition(label = "editor-loading")
     val phase by pulse.animateFloat(
         initialValue = 0f, targetValue = 3f,

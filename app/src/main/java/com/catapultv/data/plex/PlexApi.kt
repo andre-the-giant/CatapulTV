@@ -3,10 +3,16 @@ package com.catapultv.data.plex
 import com.catapultv.data.MediaItem
 import com.catapultv.data.Rating
 import com.catapultv.data.WatchState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -41,6 +47,9 @@ data class PlexSection(val key: String, val title: String, val type: String) // 
 
 /** Appels à plex.tv et aux serveurs Plex. Réponses en JSON. */
 class PlexApi(val clientId: String) {
+    /** Essais d'adresses : une connexion bloquée y finit seule, sans retenir celui qui attend la réponse. */
+    private val probes = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
 
     private fun headers(token: String?) = buildMap {
         put("Accept", "application/json")
@@ -128,15 +137,16 @@ class PlexApi(val clientId: String) {
         return (local + remote + relay).map { it.getString("uri") }.distinct()
     }
 
-    /** Essaie toutes les adresses en même temps et garde la mieux classée qui répond. */
-    suspend fun connect(server: PlexServer): PlexConnection? = coroutineScope {
-        val probes = server.candidateUris.map { uri ->
-            // 10 s : le relais Plex (dernier recours) répond lentement.
-            async { runCatching { request("$uri/identity", server.accessToken, timeoutMs = 10_000) }.isSuccess }
-        }
-        val index = probes.indexOfFirst { it.await() }
-        probes.forEach { it.cancel() }
-        if (index < 0) null else PlexConnection(server.id, server.candidateUris[index], server.accessToken)
+    /**
+     * Essaie toutes les adresses en même temps et garde la mieux classée qui répond. Dès qu'une adresse a répondu, les
+     * mieux classées n'ont plus que [BETTER_MS] : l'adresse locale d'un serveur partagé, injoignable d'ici, ne fait plus
+     * attendre. Au plus [CONNECT_MS] en tout, même si le réseau bloque (les essais restants finissent en arrière-plan).
+     */
+    suspend fun connect(server: PlexServer): PlexConnection? {
+        val index = firstReachable(server.candidateUris.map { uri ->
+            probes.async { runCatching { request("$uri/identity", server.accessToken, timeoutMs = CONNECT_MS.toInt()) }.isSuccess }
+        }, CONNECT_MS, BETTER_MS)
+        return index?.let { PlexConnection(server.id, server.candidateUris[it], server.accessToken) }
     }
 
     // --- Bibliothèques et éléments ---
@@ -275,7 +285,33 @@ class PlexApi(val clientId: String) {
 
     companion object {
         private const val PLEX_TV = "https://plex.tv/api/v2"
+        private const val CONNECT_MS = 10_000L
+        private const val BETTER_MS = 2_500L
     }
+}
+
+/**
+ * Place du premier essai réussi dans [probes] (classés du meilleur au moins bon), ou null si aucun ne réussit en
+ * [maxMs]. Après une première réussite, les essais mieux classés ont encore [betterMs] pour répondre.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal suspend fun firstReachable(probes: List<Deferred<Boolean>>, maxMs: Long, betterMs: Long): Int? = try {
+    val first = withTimeoutOrNull(maxMs) {
+        val left = probes.withIndex().toMutableList()
+        var found: Int? = null
+        while (found == null && left.isNotEmpty()) {
+            val (index, ok) = select<Pair<Int, Boolean>> { left.forEach { (i, probe) -> probe.onAwait { i to it } } }
+            if (ok) found = index else left.removeAll { it.index == index }
+        }
+        found
+    }
+    if (first == null) null else {
+        val better = probes.take(first)
+        withTimeoutOrNull(betterMs) { better.joinAll() }
+        better.indexOfFirst { it.isCompleted && !it.isCancelled && it.getCompleted() }.takeIf { it >= 0 } ?: first
+    }
+} finally {
+    probes.forEach { it.cancel() }
 }
 
 private fun JSONArray?.objects(): List<JSONObject> =

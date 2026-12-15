@@ -94,7 +94,7 @@ private val NoAutoScroll = object : BringIntoViewSpec {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun HomeScreen() {
+fun HomeScreen(homePresses: Int = 0) {
     val context = LocalContext.current
     val homeRows = remember { HomeRows(context) }
     LaunchedEffect(homeRows) { homeRows.run() }
@@ -118,15 +118,20 @@ fun HomeScreen() {
             while (true) { sync.sync(); delay(SYNC_EVERY_MS) }
         }
     }
-    // Écrans de réglage à la place de l'accueil (choix des rangées, des applis, connexions).
-    homeRows.editorLoading?.let { (title, message) -> EditorLoadingScreen(title, message); return }
-    homeRows.editor?.let { RowsEditorScreen(it); return }
-    homeRows.appsEditor?.let { AppsEditorScreen(it); return }
-    // Retour pendant une connexion : on revient à l'écran d'où l'on vient (accueil guidé ou réglages).
+    // Home pendant l'accueil guidé rouvert depuis les réglages : retour à l'accueil. Un choix de rangées ou d'applis
+    // en cours n'est pas perdu : on le finit d'abord.
+    LaunchedEffect(homePresses) {
+        if (homePresses > 0 && homeRows.editor == null && homeRows.appsEditor == null && onboarding.leave()) actionJob?.cancel()
+    }
+    // Retour pendant une connexion ou un chargement : on revient à l'écran d'où l'on vient (accueil guidé ou réglages).
     val cancelLogin = {
         actionJob?.cancel()
         if (!onboarding.active) settings = SettingsPage.MAIN
     }
+    // Écrans de réglage à la place de l'accueil (choix des rangées, des applis, connexions).
+    homeRows.editorLoading?.let { (title, message) -> EditorLoadingScreen(title, message, cancelLogin); return }
+    homeRows.editor?.let { RowsEditorScreen(it); return }
+    homeRows.appsEditor?.let { AppsEditorScreen(it); return }
     homeRows.plexLogin?.let { DeviceLoginScreen("Connexion à Plex", it, PlexLoginHint, cancelLogin); return }
     homeRows.googleLogin?.let {
         if (it.forDrive) DeviceLoginScreen("Connexion à Google Drive", it, DriveLoginHint, cancelLogin)
@@ -142,7 +147,7 @@ fun HomeScreen() {
     }
     // Premier lancement : accueil guidé à la place de l'accueil.
     if (onboarding.active) {
-        OnboardingScreen(onboarding, homeRows, cityStore, sync, launchAction)
+        OnboardingScreen(onboarding, homeRows, cityStore, sync, launchAction, onLeave = { settings = SettingsPage.MAIN })
         return
     }
     when (settings) {
@@ -155,8 +160,8 @@ fun HomeScreen() {
                 focusedEntry = settingsEntry,
                 onEntryFocused = { settingsEntry = it },
                 // Une fois le choix fait, l'accueil est refait : on y revient directement.
-                onApps = { settings = SettingsPage.NONE; scope.launch { homeRows.editApps() } },
-                onRows = { settings = SettingsPage.NONE; scope.launch { homeRows.editRows() } },
+                onApps = { settings = SettingsPage.NONE; launchAction { homeRows.editApps() } },
+                onRows = { settings = SettingsPage.NONE; launchAction { homeRows.editRows() } },
                 onPlexLogin = { settings = SettingsPage.NONE; launchAction { homeRows.loginPlex() } },
                 onPlexLogout = { homeRows.logoutPlex() },
                 onYouTubeLogin = { settings = SettingsPage.NONE; launchAction { homeRows.loginYouTube() } },

@@ -24,10 +24,13 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 /**
  * Une liste choisie et ordonnée (rangées, applis) : cocher ajoute à la fin, décocher retire,
@@ -108,9 +111,7 @@ class HomeRows(context: Context) {
     val youtube = YouTubeAccount(this.context)
     val drive = DriveAccount(this.context)
     private val feeds = SubscriptionFeedCache()
-
-    /** Chargements des highlights : un serveur lent continue de répondre même si on ne l'attend plus. */
-    private val highlightsScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** Rangées à afficher. Vide = chargement en cours. */
     var rows by mutableStateOf<List<RowState>>(emptyList())
@@ -250,7 +251,9 @@ class HomeRows(context: Context) {
         editorLoading = "Applis de l'accueil" to "Lecture des applis installées sur la télé…"
         val installed = try {
             withContext(Dispatchers.Default) {
-                installedApps(context).also { apps -> apps.forEach { AppArtCache.get(context, it.packageName) } }
+                installedApps(context).also { apps ->
+                    apps.forEach { ensureActive(); AppArtCache.get(context, it.packageName) } // Retour annule tout de suite
+                }
             }
         } finally { editorLoading = null }
         val byPackage = installed.associateBy { it.packageName }
@@ -315,7 +318,7 @@ class HomeRows(context: Context) {
         mediaRows = specs.mapNotNull(::toHomeRow)
         highlightsRow = specs.filter { it.starred }.mapNotNull(::newestFirst).distinctBy { it.id }.mapNotNull(::toHomeRow)
             .takeIf { it.isNotEmpty() }
-            ?.let { HomeRow("Highlights", "Highlights", "", HighlightsSource(it, highlightsScope), RowKind.HIGHLIGHTS) }
+            ?.let { HomeRow("Highlights", "Highlights", "", HighlightsSource(it, background), RowKind.HIGHLIGHTS) }
         messageRow = null
         publish()
     }
@@ -373,7 +376,10 @@ class HomeRows(context: Context) {
         if (!youtube.connected) return YouTubeCatalog("Compte non connecté : Réglages > Compte YouTube", emptyList())
         val fixed = listOf(YouTubeContent.SUBSCRIPTIONS, YouTubeContent.TRENDING, YouTubeContent.LIKED).map { RowSpec.YouTube(it) }
         val playlists = try {
-            youtube.api.playlists().map { RowSpec.YouTube(YouTubeContent.PLAYLIST, it.id, it.title) }
+            // Hors de cette coroutine : une requête réseau bloquée ne retient ni l'écran, ni Retour.
+            withTimeout(CATALOG_MS) { background.async { youtube.api.playlists() }.await() }.map { RowSpec.YouTube(YouTubeContent.PLAYLIST, it.id, it.title) }
+        } catch (e: TimeoutCancellationException) {
+            return YouTubeCatalog("Playlists : YouTube ne répond pas", fixed)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -422,5 +428,6 @@ class HomeRows(context: Context) {
         const val PLEX_PACKAGE = "com.plexapp.android"
         const val YOUTUBE_PACKAGE = "com.google.android.youtube.tv"
         const val RETRY_MS = 60_000L
+        const val CATALOG_MS = 12_000L
     }
 }

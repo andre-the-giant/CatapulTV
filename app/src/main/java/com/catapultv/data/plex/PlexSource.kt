@@ -4,11 +4,16 @@ import android.util.Log
 import com.catapultv.data.MediaItem
 import com.catapultv.data.RowSource
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 
 /** Les bibliothèques films/séries d'un serveur, ou la raison pour laquelle on n'a pas pu les lire. */
@@ -20,6 +25,8 @@ data class PlexLibraries(val server: PlexServer, val sections: List<PlexSection>
  */
 class PlexSession(val api: PlexApi, private val token: String) {
     private val mutex = Mutex()
+    /** Connexions et lectures des bibliothèques : continuent même si l'écran qui les attendait est refermé. */
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var servers: List<PlexServer>? = null
     private val connections = mutableMapOf<String, CompletableDeferred<PlexConnection?>>()
 
@@ -36,23 +43,25 @@ class PlexSession(val api: PlexApi, private val token: String) {
             connections[serverId]?.takeUnless { it.isCompleted && it.getCompleted() == null }
                 ?: CompletableDeferred<PlexConnection?>().also { connections[serverId] = it; mine = true }
         }
-        if (mine) {
-            try {
-                val conn = runCatching { api.connect(server) }.getOrNull()
-                Log.i("CatapulTV", "Serveur « ${server.name} » : ${conn?.uri ?: "aucune adresse ne répond"} (essayées : ${server.candidateUris.size})")
-                pending.complete(conn)
-            } finally {
-                pending.complete(null) // annulé en cours de route : ne pas laisser les autres attendre
-            }
+        if (mine) background.launch {
+            val conn = runCatching { api.connect(server) }.getOrNull()
+            Log.i("CatapulTV", "Serveur « ${server.name} » : ${conn?.uri ?: "aucune adresse ne répond"} (essayées : ${server.candidateUris.size})")
+            pending.complete(conn)
         }
         return pending.await() ?: throw IOException("Serveur « ${server.name} » injoignable")
     }
 
-    /** Toutes les bibliothèques films/séries de tous les serveurs (lues en parallèle), le sien d'abord. */
+    /**
+     * Toutes les bibliothèques films/séries de tous les serveurs (lues en parallèle), le sien d'abord. Un serveur qui
+     * ne répond pas en [CATALOG_MS] est affiché avec la raison, sans retenir les autres.
+     */
     suspend fun catalog(): List<PlexLibraries> = coroutineScope {
         servers().map { server ->
             async {
-                runCatching { api.sections(connection(server.id)) }.fold(
+                val reading = background.async { runCatching { api.sections(connection(server.id)) } }
+                val result = withTimeoutOrNull(CATALOG_MS) { reading.await() }
+                    ?: Result.failure(IOException("Serveur « ${server.name} » : pas de réponse"))
+                result.fold(
                     onSuccess = { list -> PlexLibraries(server, list.filter { it.type == "movie" || it.type == "show" }, null) },
                     onFailure = {
                         Log.w("CatapulTV", "Bibliothèques de « ${server.name} » : ${it.message}")
@@ -61,6 +70,10 @@ class PlexSession(val api: PlexApi, private val token: String) {
                 )
             }
         }.awaitAll()
+    }
+
+    private companion object {
+        const val CATALOG_MS = 12_000L
     }
 }
 

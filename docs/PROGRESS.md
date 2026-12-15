@@ -146,11 +146,17 @@ Issue de UI UX Pro Max (style « Modern Dark Cinema », adapté : angles droits,
 - **Affichage** : `HighlightsRow.kt` (affiche 2:3 ou grande miniature YouTube 16:9, bouton, carrés ; 118 dp de haut pour que la rangée « Applis » soit visible en entier dessous) ; titre, description et fond par `Hero` et `Backdrop`, donc même transition. 8 s par élément (`SLIDE_MS`), en boucle, seulement quand la rangée est sélectionnée et CatapulTV à l'écran.
 - « Regarder » ouvre la fiche dans Plex, ou la vidéo dans YouTube. Lecture directe possible plus tard : `plex://watch/video?uri=server://…` (voir `PlexApi.detailsUri`).
 - **Shorts retirés de toutes les rangées YouTube** (demandé le 2026-12-14) : abonnements, d'après le lien du flux RSS (gratuit) ; autres rangées, `youtube.com/shorts/ID` (200 = Short, redirection vers `/watch` = vidéo), seulement pour les vidéos de 3 min ou moins. Garder `User-Agent: Mozilla/5.0` : avec celui d'Android, tout est redirigé vers m.youtube.com.
+- **Bouton « Regarder »** : rose du logo YWS (`ActionPink`, Theme.kt), choisi à la place du verre jugé moche. Marge de 12 dp sous la rangée « Applis », la même qu'au-dessus de la météo (`RowsAreaHeight`).
 - Au lancement, la sélection attend les highlights 6 s au plus, puis va sur les applis.
 - **À vérifier sur la télé** : aspect, fluidité du diaporama, ▲ ▼ autour de la rangée, étoile à la télécommande.
 
+## Correctifs du 2026-12-14, fin de soirée (accueil guidé, attente Plex)
+- **Accueil guidé rouvert depuis les Réglages** (`OnboardingState.reopened`) : Retour à l'étape 1 ramène aux Réglages, Home ramène à l'accueil (`MainActivity.onNewIntent` → `homePresses`). Au premier lancement, rien ne change : on ne peut pas en sortir.
+- **Attente Plex** : un serveur éteint (« BRAD ») faisait attendre environ 1 min 30 sur « Choisir les rangées », Retour bloqué. Maintenant `firstReachable` (testé) : 10 s au plus par serveur, et 2,5 s de grâce pour une meilleure adresse dès qu'une a répondu ; catalogue 12 s au plus par serveur ; Retour annule le chargement.
+- Règle : les requêtes réseau bloquantes tournent dans une portée à part (`background`) ; sinon une annulation attend la fin de la requête. Annuler un écran n'annule pas la recherche d'un serveur : d'autres rangées peuvent l'attendre.
+
 ## Tests automatiques
-- `./gradlew testDebugUnitTest` (25 tests) : villes, météo (vraie réponse de Kingston dans `app/src/test/resources`), rangées enregistrées, règles de synchro, mélange des highlights.
+- `./gradlew testDebugUnitTest` (29 tests) : villes, météo (vraie réponse de Kingston dans `app/src/test/resources`), rangées enregistrées, règles de synchro, choix de l'adresse Plex, mélange des highlights, Shorts.
 
 ## Performances (2026-12-13, important)
 - Mesuré : 600 ms par image au départ → **~30 ms** (5-9 % d'images en retard). Causes trouvées, dans l'ordre :
