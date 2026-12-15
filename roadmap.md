@@ -37,7 +37,7 @@ Ajouter, retirer, réordonner. Pour chaque rangée : l'appli, puis la source.
 - **Netflix / Prime Video** : pas d'API publique. Pour l'instant, simples tuiles logo dans la rangée « Applis ». À vérifier plus tard : lire leurs suggestions via Google TV (non garanti).
 - **Rangée « Applis »** (validée) : une rangée de tuiles d'applications, choisies et ordonnées dans Réglages > Applis de l'accueil, **toujours la première rangée** (changé le 2026-12-14), juste sous les highlights quand il y en a.
 
-## Highlights (demandé le 2026-12-14, codé sur la branche `worktree-highlights`)
+## Highlights (demandé le 2026-12-14, fait le même jour, voir docs/PROGRESS.md étape 13)
 Une rangée à part, **tout en haut de l'accueil, au-dessus des applis** : les nouveautés des rangées préférées, en diaporama.
 - **Étoile** : dans Réglages > Rangées de l'accueil, chaque rangée choisie (Plex ou YouTube) a une étoile. Seules les rangées étoilées alimentent les highlights ; sans étoile, pas de rangée Highlights.
 - **10 éléments au total** : le plus récent de chaque rangée étoilée, puis le deuxième de chacune, etc., sans doublon.

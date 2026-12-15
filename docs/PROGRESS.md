@@ -42,7 +42,7 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 | 10 | Accueil guidé au premier lancement (8 écrans), Plex devenu facultatif | ✅ codé (pas encore vu sur la télé) |
 | 11 | Menus « Ciné ambiant » (direction 1 choisie le 2026-12-14, voir plus bas) | ✅ installé sur les deux télés |
 | 12 | Sauvegarde des réglages dans Google Drive, reprise après réinstallation, synchro entre télés | ✅ sauvegarde confirmée sur le Chromecast ; reprise et synchro avec la Sony à confirmer |
-| 13 | Highlights : étoile sur les rangées, diaporama des nouveautés en haut de l'accueil | ✅ codé (branche `worktree-highlights`, pas encore vu sur la télé) |
+| 13 | Highlights : étoile sur les rangées, diaporama des nouveautés en haut de l'accueil | ✅ fait, validé sur le Chromecast, installé sur les deux télés |
 
 ## Passage sous Your Web Squad (2026-12-14 ; site et Google Cloud faits, reste la télé)
 - **Identifiant de l'appli** : `com.yourwebsquad.catapultv` (`applicationId`) ; le code garde `namespace`/paquets `com.catapultv`. D'où les commandes adb avec le nom complet de la classe (`…catapultv/com.catapultv.MainActivity`). Sur la télé, c'est une nouvelle appli : **désinstaller l'ancienne** (`adb uninstall com.catapultv`), refaire l'accueil guidé, Plex, YouTube, la ville, la réactiver comme écran d'accueil et réactiver le service d'accessibilité.
@@ -140,7 +140,7 @@ Issue de UI UX Pro Max (style « Modern Dark Cinema », adapté : angles droits,
 - `allowBackup="false"` : sans ça, Android pouvait copier les préférences, jetons compris, dans la sauvegarde Google.
 - **Confirmé avec un vrai compte (2026-12-14, 22 h 13)** : connexion Drive et écriture du fichier, sur le Chromecast. Pas encore vu dans les journaux : la Sony qui reprend ou synchronise ces réglages.
 
-## Étape 13, highlights (2026-12-14, branche `worktree-highlights`)
+## Étape 13, highlights (2026-12-14)
 - **Étoile** : `RowSpec.starred`, enregistrée avec la rangée (`"star": true`), donc sauvegardée et synchronisée par Drive. Bouton à droite de chaque rangée dans `RowsEditor.kt`. Une télé avec une version plus ancienne efface les étoiles si elle enregistre ses rangées.
 - **Contenu** : `Highlights.kt` (`HighlightsSource`, `mixHighlights`). Rangée Plex « tout » : on lit ses ajouts récents. Une rangée lente n'est pas attendue plus de 4 s si une autre a répondu, mais son chargement n'est jamais annulé : annuler `PlexSession.connection` ferait échouer les rangées normales du même serveur.
 - **Affichage** : `HighlightsRow.kt` (affiche 2:3 ou grande miniature YouTube 16:9, bouton, carrés ; 118 dp de haut pour que la rangée « Applis » soit visible en entier dessous) ; titre, description et fond par `Hero` et `Backdrop`, donc même transition. 8 s par élément (`SLIDE_MS`), en boucle, seulement quand la rangée est sélectionnée et CatapulTV à l'écran.
@@ -149,7 +149,7 @@ Issue de UI UX Pro Max (style « Modern Dark Cinema », adapté : angles droits,
 - **Boutons, un seul style partout** (demandé le 2026-12-14, d'après UI UX Pro Max) : `ActionButton` et `ActionSurface` (`ActionButton.kt`). Verre et filet rose au repos ; le rose du logo YWS balaie l'élément quand il est sélectionné. Sert aux boutons, réglages, listes, cases, étoiles ; barre du haut en rose aussi. Affiches, applis et cartes météo gardent le contour blanc.
 - Marge de 12 dp sous la rangée « Applis », la même qu'au-dessus de la météo (`RowsAreaHeight`).
 - Au lancement, la sélection attend les highlights 6 s au plus, puis va sur les applis.
-- **À vérifier sur la télé** : aspect, fluidité du diaporama, ▲ ▼ autour de la rangée, étoile à la télécommande.
+- Validé par l'utilisateur sur le Chromecast (2026-12-14) : highlights, marges, boutons. Fluidité : 32 ms par image, 9 % en retard, comme avant. **Pas vérifié** : highlights et boutons sur la Sony, Shorts sur la durée.
 
 ## Correctifs du 2026-12-14, fin de soirée (accueil guidé, attente Plex)
 - **Accueil guidé rouvert depuis les Réglages** (`OnboardingState.reopened`) : Retour à l'étape 1 ramène aux Réglages, Home ramène à l'accueil (`MainActivity.onNewIntent` → `homePresses`). Au premier lancement, rien ne change : on ne peut pas en sortir.
@@ -171,7 +171,7 @@ Issue de UI UX Pro Max (style « Modern Dark Cinema », adapté : angles droits,
 - **Bug de la dernière rangée** : elle ne montait pas en haut (rangée précédente visible par-dessus la vitrine), car la marge basse supposait une rangée d'affiches (190 dp) et une rangée YouTube est moins haute. Marge = `RowsAreaHeight`. Vérifié : descente jusqu'en bas, droite, remontée.
 
 ## Journal (une ligne par session, la plus récente en haut)
-- 2026-12-14 : étape 13 (highlights) codée dans un worktree, `main` y est fusionné, installée sur le Chromecast (démarre sans plantage, highlights pas encore essayés). PROCHAINE SESSION : retours de l'utilisateur, puis fusionner dans `main` et installer sur la Sony (d'ici là, elle efface les étoiles si les rangées partagées y sont modifiées).
+- 2026-12-14 (22 h à 23 h) : étape 13 : highlights, Shorts retirés des rangées YouTube, un seul style de bouton (rose YWS). Installé sur les deux télés, fusionné dans `main`. PROCHAINE SESSION : regarder la Sony, vérifier l'accueil guidé (Retour et Home à l'étape 1) ; idée : rafraîchir les highlights sans redémarrer l'appli.
 - 2026-12-14 (21 h 30 à 22 h) : touche Home interceptée, ouverture au démarrage, premiers tests, étape 12 (sauvegarde et synchro Drive). Installé sur les deux télés, service Home actif sur les deux. La Sony n'était pas figée : elle attend à l'étape 1 de l'accueil guidé. Drive et YouTube séparés en deux connexions, sauvegarde confirmée par l'utilisateur. PROCHAINE SESSION : vérifier reprise et synchro avec la Sony, télé éteinte/rallumée, aspect des nouveaux écrans.
 - 2026-12-14 (nuit) : `README.md` écrit (présentation, architecture, environnement local). À faire : remplacer `LIEN_DU_STORE` par la fiche Google Play, retirer les mentions « en développement » quand la sauvegarde Drive sera prête, mettre à jour `PRIVACY.md`.
 - 2026-12-14 (nuit) : site en ligne, projet Google Cloud transféré à YWS (propriétaire, Branding avec pages en anglais, domaine yourwebsquad.com). L'utilisateur signale l'appli figée sur la télé (ancienne `com.catapultv`, pas diagnostiqué). PROCHAINE SESSION : diagnostiquer le blocage, désinstaller `com.catapultv`, installer `com.yourwebsquad.catapultv`, tout reconfigurer. Idée notée dans roadmap.md : touche Home et ouverture au démarrage façon Button Mapper.
