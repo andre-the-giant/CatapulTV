@@ -35,7 +35,15 @@ Ajouter, retirer, réordonner. Pour chaque rangée : l'appli, puis la source.
 - **Plex** : films, séries, « en cours », bibliothèques partagées par un ami (via le compte Plex). Faisable.
 - **YouTube** : abonnements, tendances au Canada, vidéos aimées, playlists (connexion Google, lecture seule). Recommandations, historique et « À regarder plus tard » : plus fournis par YouTube aux applis externes.
 - **Netflix / Prime Video** : pas d'API publique. Pour l'instant, simples tuiles logo dans la rangée « Applis ». À vérifier plus tard : lire leurs suggestions via Google TV (non garanti).
-- **Rangée « Applis »** (validée) : une rangée de tuiles d'applications, choisies et ordonnées dans Réglages > Applis de l'accueil, **toujours la première rangée** (changé le 2026-12-14).
+- **Rangée « Applis »** (validée) : une rangée de tuiles d'applications, choisies et ordonnées dans Réglages > Applis de l'accueil, **toujours la première rangée** (changé le 2026-12-14), juste sous les highlights quand il y en a.
+
+## Highlights (demandé le 2026-12-14, codé sur la branche `worktree-highlights`)
+Une rangée à part, **tout en haut de l'accueil, au-dessus des applis** : les nouveautés des rangées préférées, en diaporama.
+- **Étoile** : dans Réglages > Rangées de l'accueil, chaque rangée choisie (Plex ou YouTube) a une étoile. Seules les rangées étoilées alimentent les highlights ; sans étoile, pas de rangée Highlights.
+- **10 éléments au total** : le plus récent de chaque rangée étoilée, puis le deuxième de chacune, etc., sans doublon.
+- **Un élément à la fois** : affiche, titre, description et bouton « Regarder », toujours sélectionné.
+- Passe au suivant tout seul, avec la même transition que gauche/droite dans une rangée. ◀ ▶ pour changer soi-même.
+- ▼ mène à la première appli de la rangée « Applis ».
 
 ## Comptes (validé)
 - L'utilisateur accepte de connecter son compte Plex et son compte Google. Les jetons restent uniquement sur la télé.

@@ -16,6 +16,8 @@ class RowSpecTest {
             RowSpec.Plex(PlexRowSpec("srv", "Serveur « été »", "3", "Films", "movie", PlexContent.RECENT)),
             RowSpec.YouTube(YouTubeContent.SUBSCRIPTIONS),
             RowSpec.YouTube(YouTubeContent.PLAYLIST, "PL123", "Musique / \"live\""),
+            RowSpec.YouTube(YouTubeContent.LIKED, starred = true),
+            RowSpec.Plex(PlexRowSpec("srv", "Serveur", "4", "Séries", "show", PlexContent.ALL), starred = true),
         )
         specs.forEach { assertEquals(it, roundTrip(it)) }
         assertEquals(specs.size, specs.distinctBy { it.id }.size)

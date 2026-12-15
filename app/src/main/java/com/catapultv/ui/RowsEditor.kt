@@ -73,6 +73,7 @@ internal val Panel = Glass
 /**
  * « Rangées de l'accueil » : à gauche une grille bibliothèques Plex × contenus (cases à cocher), puis les rangées
  * YouTube, à droite les rangées de l'accueil dans l'ordre (OK prend une rangée, haut/bas la déplace, OK la pose).
+ * ▶ sur une rangée de droite : son étoile, pour que ses nouveautés passent dans les highlights.
  * Retour enregistre et ferme (s'il y a au moins une rangée).
  */
 @Composable
@@ -83,7 +84,7 @@ fun RowsEditorScreen(state: RowsEditorState) {
 
     EditorFrame(
         title = "Rangées de l'accueil",
-        hint = "Coche ce que tu veux voir. À droite, OK sur une rangée pour la déplacer avec ▲ ▼, puis OK pour la poser.",
+        hint = "Coche ce que tu veux voir. À droite, OK pour déplacer une rangée (▲ ▼, puis OK), étoile pour voir ses nouveautés dans les highlights.",
         leftWidth = NameColumn + ChoiceColumn * 3,
         left = {
             Row(Modifier.padding(bottom = 6.dp)) {
@@ -192,6 +193,7 @@ fun RowsEditorScreen(state: RowsEditorState) {
                 subtitle = { it.subtitle },
                 doneEnabled = true,
                 onDone = state::finish,
+                trailing = { StarCell(it.starred, onClick = { state.toggleStar(it) }) },
             )
         },
     )
@@ -282,7 +284,7 @@ internal fun EditorFrame(
 
 /**
  * Liste ordonnée d'une sélection : OK sur un élément le prend (contour d'accent), ▲ ▼ le déplacent, OK ou Retour le posent.
- * Bouton « Terminer » en bas.
+ * Bouton « Terminer » en bas. [trailing] : bouton à droite de chaque élément (étoile des rangées).
  */
 @Composable
 internal fun <T> ColumnScope.OrderColumn(
@@ -293,6 +295,7 @@ internal fun <T> ColumnScope.OrderColumn(
     subtitle: (T) -> String,
     doneEnabled: Boolean,
     onDone: () -> Unit,
+    trailing: (@Composable (T) -> Unit)? = null,
 ) {
     val rowFocus = remember { mutableMapOf<String, FocusRequester>() }
     var movingId by remember { mutableStateOf<String?>(null) }
@@ -331,14 +334,17 @@ internal fun <T> ColumnScope.OrderColumn(
         LazyColumn(state = orderList, verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
             itemsIndexed(state.selected, key = { _, item -> state.key(item) }) { index, item ->
                 val id = state.key(item)
-                OrderRow(
-                    position = index + 1,
-                    title = title(item),
-                    subtitle = subtitle(item),
-                    moving = movingId == id,
-                    onClick = { movingId = if (movingId == id) null else id },
-                    modifier = Modifier.focusRequester(rowFocus.getOrPut(id) { FocusRequester() }),
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OrderRow(
+                        position = index + 1,
+                        title = title(item),
+                        subtitle = subtitle(item),
+                        moving = movingId == id,
+                        onClick = { movingId = if (movingId == id) null else id },
+                        modifier = Modifier.weight(1f).focusRequester(rowFocus.getOrPut(id) { FocusRequester() }),
+                    )
+                    trailing?.invoke(item)
+                }
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -370,6 +376,23 @@ internal fun CheckCell(checked: Boolean, onClick: () -> Unit, modifier: Modifier
             ) {
                 if (checked) Text("✓", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0B1220))
             }
+        }
+    }
+}
+
+/** Étoile d'une rangée (même hauteur qu'elle) : pleine si ses nouveautés passent dans les highlights. */
+@Composable
+private fun StarCell(starred: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.size(54.dp),
+        shape = ClickableSurfaceDefaults.shape(RectangleShape),
+        colors = glassColors(),
+        border = glassBorder(),
+        scale = glassScale(),
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            StarIcon(if (starred) Accent else MenuTextFaint, filled = starred)
         }
     }
 }

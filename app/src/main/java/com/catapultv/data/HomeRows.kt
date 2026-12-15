@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.catapultv.data.plex.PlexApi
 import com.catapultv.data.plex.PlexAuthException
+import com.catapultv.data.plex.PlexContent
 import com.catapultv.data.plex.PlexLibraries
 import com.catapultv.data.plex.PlexSession
 import com.catapultv.data.plex.PlexSource
@@ -18,7 +19,9 @@ import com.catapultv.data.youtube.YouTubeContent
 import com.catapultv.data.youtube.YouTubeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -61,6 +64,12 @@ class RowsEditorState(
     initial: List<RowSpec>,
     private val onDone: (List<RowSpec>) -> Unit,
 ) : OrderedSelection<RowSpec>(initial, { it.id }) {
+    /** Met ou retire l'étoile d'une rangée choisie (les rangées étoilées alimentent les highlights). */
+    fun toggleStar(item: RowSpec) {
+        val index = selected.indexOfFirst { it.id == item.id }
+        if (index >= 0) selected[index] = selected[index].withStar(!selected[index].starred)
+    }
+
     fun finish() = onDone(selected.toList())
 }
 
@@ -84,7 +93,7 @@ data class DeviceLogin(
 private enum class PlexConnect { OK, REVOKED, UNREACHABLE }
 
 /**
- * Construit les rangées de l'accueil : la rangée « Applis », puis une rangée par définition enregistrée
+ * Construit les rangées de l'accueil : les highlights (si des rangées sont étoilées), la rangée « Applis », puis une rangée par définition enregistrée
  * (Plex, YouTube). Plex est facultatif : sans compte connecté, ses rangées sont simplement absentes ;
  * on le connecte depuis l'accueil guidé ou Réglages > Compte Plex.
  */
@@ -96,6 +105,9 @@ class HomeRows(context: Context) {
     private val api = PlexApi(plexStore.clientId)
     val youtube = YouTubeAccount(this.context)
     private val feeds = SubscriptionFeedCache()
+
+    /** Chargements des highlights : un serveur lent continue de répondre même si on ne l'attend plus. */
+    private val highlightsScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** Rangées à afficher. Vide = chargement en cours. */
     var rows by mutableStateOf<List<RowState>>(emptyList())
@@ -131,6 +143,9 @@ class HomeRows(context: Context) {
 
     /** Rangées des sources (Plex, YouTube), dans l'ordre choisi. */
     private var mediaRows: List<HomeRow> = emptyList()
+
+    /** Les highlights : derniers éléments des rangées étoilées. Null si aucune n'est étoilée. */
+    private var highlightsRow: HomeRow? = null
 
     /** Carte de message Plex (code de connexion, injoignable, chargement) : passe avant les applis, pour être vue. */
     private var messageRow: HomeRow? = null
@@ -286,6 +301,9 @@ class HomeRows(context: Context) {
     private fun showRows(specs: List<RowSpec>) {
         Log.i(TAG, "Rangées : ${specs.map { it.id }}")
         mediaRows = specs.mapNotNull(::toHomeRow)
+        highlightsRow = specs.filter { it.starred }.mapNotNull(::newestFirst).distinctBy { it.id }.mapNotNull(::toHomeRow)
+            .takeIf { it.isNotEmpty() }
+            ?.let { HomeRow("Highlights", "Highlights", "", HighlightsSource(it, highlightsScope), RowKind.HIGHLIGHTS) }
         messageRow = null
         publish()
     }
@@ -298,13 +316,23 @@ class HomeRows(context: Context) {
         )
     }
 
-    /** Rangée « Applis » d'abord (sauf pendant un message Plex, qui passe devant), puis les rangées des sources. */
+    /**
+     * La rangée à lire pour avoir les derniers éléments de [spec] dans les highlights : « tout » est classé par titre,
+     * on lit donc les ajouts récents de la même bibliothèque. YouTube non connecté : rien (pas de carte d'explication).
+     */
+    private fun newestFirst(spec: RowSpec): RowSpec? = when (spec) {
+        is RowSpec.Plex ->
+            if (spec.spec.content == PlexContent.ALL) spec.copy(spec = spec.spec.copy(content = PlexContent.RECENT)) else spec
+        is RowSpec.YouTube -> spec.takeIf { youtube.configured && youtube.connected }
+    }
+
+    /** Highlights, puis « Applis » (un message Plex passe devant), puis les rangées des sources. */
     private fun publish() {
         val installed = context.packageManager.getInstalledPackages(0).map { it.packageName }.toSet()
         val apps = HomeRow(
             "Applis", "Applis", "", AppsSource(context, appsStore.chosen(installed)), RowKind.APPS,
         )
-        val ordered = listOfNotNull(messageRow, apps) + mediaRows
+        val ordered = listOfNotNull(messageRow, highlightsRow, apps) + mediaRows
         rows = ordered.map(::RowState)
     }
 

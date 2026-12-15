@@ -92,11 +92,11 @@ import com.catapultv.data.RowKind
 import com.catapultv.data.RowState
 import kotlinx.coroutines.launch
 
-private val PosterWidth = 110.dp
-private val PosterHeight = 165.dp
+internal val PosterWidth = 110.dp
+internal val PosterHeight = 165.dp
 private val LogoHeight = PosterHeight / 2
-private val WideHeight = 118.dp // miniatures de vidéos (16:9)
-private val WideWidth = WideHeight * 16 / 9
+internal val WideHeight = 118.dp // miniatures de vidéos (16:9)
+internal val WideWidth = WideHeight * 16 / 9
 private val AppIconSize = 64.dp // rangée « Applis » : petites icônes carrées, bien distinctes des affiches
 private val CardShape = RectangleShape
 
@@ -201,7 +201,7 @@ private const val SKELETON_COUNT = 7
  * Non sélectionnable. Pulsation par l'opacité seule (ModulateAlpha : sans calque, presque gratuit).
  */
 @Composable
-private fun SkeletonCard(kind: RowKind, wide: Boolean) {
+internal fun SkeletonCard(kind: RowKind = RowKind.MEDIA, wide: Boolean) {
     val pulse = rememberInfiniteTransition(label = "skeleton")
     val alpha by pulse.animateFloat(
         initialValue = 0.05f, targetValue = 0.13f,

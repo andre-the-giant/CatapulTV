@@ -42,6 +42,7 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 | 10 | Accueil guidé au premier lancement (8 écrans), Plex devenu facultatif | ✅ codé (pas encore vu sur la télé) |
 | 11 | Menus « Ciné ambiant » (direction 1 choisie le 2026-12-14, voir plus bas) | ✅ installé sur les deux télés |
 | 12 | Sauvegarde des réglages dans Google Drive, reprise après réinstallation, synchro entre télés | ✅ codé, installé ; reste à connecter Drive pour de vrai |
+| 13 | Highlights : étoile sur les rangées, diaporama des nouveautés en haut de l'accueil | ✅ codé (branche `worktree-highlights`, pas encore vu sur la télé) |
 
 ## Passage sous Your Web Squad (2026-12-14 ; site et Google Cloud faits, reste la télé)
 - **Identifiant de l'appli** : `com.yourwebsquad.catapultv` (`applicationId`) ; le code garde `namespace`/paquets `com.catapultv`. D'où les commandes adb avec le nom complet de la classe (`…catapultv/com.catapultv.MainActivity`). Sur la télé, c'est une nouvelle appli : **désinstaller l'ancienne** (`adb uninstall com.catapultv`), refaire l'accueil guidé, Plex, YouTube, la ville, la réactiver comme écran d'accueil et réactiver le service d'accessibilité.
@@ -139,8 +140,16 @@ Issue de UI UX Pro Max (style « Modern Dark Cinema », adapté : angles droits,
 - `allowBackup="false"` : sans ça, Android pouvait copier les préférences, jetons compris, dans la sauvegarde Google.
 - **Pas encore testé avec un vrai compte** : lecture et écriture dans Drive. Écrans vus par adb (fausses sauvegardes dans une version d'essai).
 
+## Étape 13, highlights (2026-12-14, branche `worktree-highlights`)
+- **Étoile** : `RowSpec.starred`, enregistrée avec la rangée (`"star": true`), donc sauvegardée et synchronisée par Drive. Bouton à droite de chaque rangée dans `RowsEditor.kt`. Une télé avec une version plus ancienne efface les étoiles si elle enregistre ses rangées.
+- **Contenu** : `Highlights.kt` (`HighlightsSource`, `mixHighlights`). Rangée Plex « tout » : on lit ses ajouts récents. Une rangée lente n'est pas attendue plus de 4 s si une autre a répondu, mais son chargement n'est jamais annulé : annuler `PlexSession.connection` ferait échouer les rangées normales du même serveur.
+- **Affichage** : `HighlightsRow.kt` (affiche, bouton, carrés) ; titre, description et fond par `Hero` et `Backdrop`, donc même transition. 8 s par élément (`SLIDE_MS`), en boucle, seulement quand la rangée est sélectionnée et CatapulTV à l'écran.
+- « Regarder » ouvre la fiche dans Plex, ou la vidéo dans YouTube. Lecture directe possible plus tard : `plex://watch/video?uri=server://…` (voir `PlexApi.detailsUri`).
+- Au lancement, la sélection attend les highlights 6 s au plus, puis va sur les applis.
+- **À vérifier sur la télé** : aspect, fluidité du diaporama, ▲ ▼ autour de la rangée, étoile à la télécommande.
+
 ## Tests automatiques
-- `./gradlew testDebugUnitTest` (20 tests) : villes, météo (vraie réponse de Kingston dans `app/src/test/resources`), rangées enregistrées, règles de synchro.
+- `./gradlew testDebugUnitTest` (24 tests) : villes, météo (vraie réponse de Kingston dans `app/src/test/resources`), rangées enregistrées, règles de synchro, mélange des highlights.
 
 ## Performances (2026-12-13, important)
 - Mesuré : 600 ms par image au départ → **~30 ms** (5-9 % d'images en retard). Causes trouvées, dans l'ordre :
@@ -154,6 +163,7 @@ Issue de UI UX Pro Max (style « Modern Dark Cinema », adapté : angles droits,
 - **Bug de la dernière rangée** : elle ne montait pas en haut (rangée précédente visible par-dessus la vitrine), car la marge basse supposait une rangée d'affiches (190 dp) et une rangée YouTube est moins haute. Marge = `RowsAreaHeight`. Vérifié : descente jusqu'en bas, droite, remontée.
 
 ## Journal (une ligne par session, la plus récente en haut)
+- 2026-12-14 : étape 13 (highlights) codée dans un worktree, compilée, tests passés, pas installée. PROCHAINE SESSION : installer, vérifier sur la télé, puis fusionner dans `main`.
 - 2026-12-14 (21 h 30 à 22 h) : touche Home interceptée, ouverture au démarrage, premiers tests, étape 12 (sauvegarde et synchro Drive). Installé sur les deux télés, service Home actif sur les deux. La Sony n'était pas figée : elle attend à l'étape 1 de l'accueil guidé. PROCHAINE SESSION : connecter Drive sur les deux télés, vérifier sauvegarde et synchro, télé éteinte/rallumée, aspect des nouveaux écrans.
 - 2026-12-14 (nuit) : `README.md` écrit (présentation, architecture, environnement local). À faire : remplacer `LIEN_DU_STORE` par la fiche Google Play, retirer les mentions « en développement » quand la sauvegarde Drive sera prête, mettre à jour `PRIVACY.md`.
 - 2026-12-14 (nuit) : site en ligne, projet Google Cloud transféré à YWS (propriétaire, Branding avec pages en anglais, domaine yourwebsquad.com). L'utilisateur signale l'appli figée sur la télé (ancienne `com.catapultv`, pas diagnostiqué). PROCHAINE SESSION : diagnostiquer le blocage, désinstaller `com.catapultv`, installer `com.yourwebsquad.catapultv`, tout reconfigurer. Idée notée dans roadmap.md : touche Home et ouverture au démarrage façon Button Mapper.

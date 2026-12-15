@@ -34,6 +34,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -47,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import android.content.Context
 import coil3.SingletonImageLoader
@@ -56,10 +58,12 @@ import com.catapultv.data.CityStore
 import com.catapultv.data.HomeRows
 import com.catapultv.data.MediaItem
 import com.catapultv.data.OnboardingState
+import com.catapultv.data.RowKind
 import com.catapultv.data.RowState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Hauteur de la zone des rangées : une rangée complète + le haut de la suivante. */
 /** Hauteur d'une rangée (affiches + marges), pour que la dernière puisse se caler en haut. */
@@ -69,6 +73,9 @@ private val RowHeight = 190.dp
 private val RowsAreaHeight = RowHeight + 28.dp
 
 private const val SYNC_EVERY_MS = 5 * 60_000L
+
+/** Au lancement, la sélection attend les highlights au plus ce temps-là ; ensuite, elle va sur la rangée suivante. */
+private const val HIGHLIGHTS_WAIT_MS = 6_000L
 
 /** Page affichée à la place de l'accueil : réglages, ville de la météo, page Météo. */
 private enum class SettingsPage { NONE, MAIN, CITY, BACKUP, WEATHER }
@@ -210,10 +217,13 @@ fun HomeScreen() {
         // (Rangées déjà chargées, au retour des réglages : on ne redemande pas de page.)
         rowStates.forEach { if (it.items.isEmpty()) launch { it.loadMore() } }
         // On observe aussi « a-t-elle des éléments » : la rangée elle-même ne change pas quand ils arrivent.
-        val first = snapshotFlow {
-            val row = rowStates.firstOrNull { !it.isHidden }
+        suspend fun firstReady(candidates: List<RowState>) = snapshotFlow {
+            val row = candidates.firstOrNull { !it.isHidden }
             row to (row == null || row.items.isNotEmpty())
-        }.first { it.second }.first ?: return@LaunchedEffect
+        }.first { it.second }.first
+        val others = rowStates.filter { it.row.kind != RowKind.HIGHLIGHTS }
+        val first = (if (others.size == rowStates.size) null else withTimeoutOrNull(HIGHLIGHTS_WAIT_MS) { firstReady(rowStates) })
+            ?: firstReady(others) ?: return@LaunchedEffect
         focusedItem = first.items.first()
         // L'affiche n'existe qu'une fois la rangée composée et mesurée : on réessaie à chaque image.
         repeat(60) {
@@ -234,6 +244,19 @@ fun HomeScreen() {
             val reachable = first > focusedRow || listState.canScrollForward
             if (!scrolling && misplaced && reachable) listState.animateScrollToItem(focusedRow)
         }
+    }
+
+    val focusManager = LocalFocusManager.current
+    /** Donne le focus à la première affiche de [target] ; si la rangée charge encore (pas d'affiche), à son logo. */
+    suspend fun enterRow(target: RowState): Boolean {
+        repeat(30) {
+            withFrameNanos { }
+            val focused = listOfNotNull(entryFocus[target], logoFocus[target]).any {
+                runCatching { it.requestFocus() }.getOrDefault(false)
+            }
+            if (focused) return true
+        }
+        return false
     }
 
     val topBarAlpha by animateFloatAsState(if (focusedRow == 0) 1f else 0f, tween(300), label = "topbar")
@@ -268,33 +291,46 @@ fun HomeScreen() {
                         // Les rangées coupées en bas s'effacent en dégradé.
                         // « Haut » : la rangée du dessus est hors écran (donc pas encore créée) et la télé
                         // ne la trouve pas toute seule. On remonte la liste puis on lui donne le focus.
+                        // « Bas » depuis les highlights : toujours la première appli, pas celle qui est sous le bouton.
                         .onPreviewKeyEvent { ev ->
+                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown &&
+                                visibleRows.getOrNull(focusedRow)?.row?.kind == RowKind.HIGHLIGHTS
+                            ) {
+                                val next = visibleRows.getOrNull(focusedRow + 1) ?: return@onPreviewKeyEvent false
+                                scope.launch { if (!enterRow(next)) focusManager.moveFocus(FocusDirection.Down) }
+                                return@onPreviewKeyEvent true
+                            }
                             if (ev.type != KeyEventType.KeyDown || ev.key != Key.DirectionUp || focusedRow == 0)
                                 return@onPreviewKeyEvent false
                             val target = visibleRows.getOrNull(focusedRow - 1) ?: return@onPreviewKeyEvent false
                             val targetIndex = focusedRow - 1
                             scope.launch {
                                 listState.scrollToItem(targetIndex)
-                                repeat(30) {
-                                    withFrameNanos { }
-                                    // Première affiche ; si la rangée charge encore (pas d'affiche), son logo.
-                                    val focused = listOfNotNull(entryFocus[target], logoFocus[target]).any {
-                                        runCatching { it.requestFocus() }.getOrDefault(false)
-                                    }
-                                    if (focused) return@launch
-                                }
+                                enterRow(target)
                             }
                             true
                         },
                 ) {
                     itemsIndexed(visibleRows, key = { _, state -> System.identityHashCode(state) }) { index, state ->
-                        MediaRow(
+                        // Aperçu de la rangée suivante atténué (ModulateAlpha : sans calque, presque gratuit).
+                        val dimmed = Modifier.graphicsLayer {
+                            alpha = if (index == focusedRow) 1f else 0.35f
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
+                        }
+                        if (state.row.kind == RowKind.HIGHLIGHTS) HighlightsRow(
                             state = state,
-                            // Aperçu de la rangée suivante atténué (ModulateAlpha : sans calque, presque gratuit).
-                            modifier = Modifier.graphicsLayer {
-                                alpha = if (index == focusedRow) 1f else 0.35f
-                                compositingStrategy = CompositingStrategy.ModulateAlpha
+                            modifier = dimmed,
+                            onItemShown = { item, i, step ->
+                                direction = step
+                                lastFocus = index to i
+                                focusedItem = item
+                                prefetchAround(context, state.items, i, step)
                             },
+                            onRowFocused = { focusedRowState = state },
+                            focusRequester = entryFocus.getValue(state),
+                        ) else MediaRow(
+                            state = state,
+                            modifier = dimmed,
                             horizontalSpec = horizontalSpec,
                             onItemFocused = { item, i ->
                                 direction = if (lastFocus.first == index) (i - lastFocus.second).coerceIn(-1, 1) else 0

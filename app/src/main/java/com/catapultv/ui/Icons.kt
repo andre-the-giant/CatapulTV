@@ -277,3 +277,32 @@ fun WeatherIcon(code: Int?, color: Color, size: Dp = 24.dp) {
         }
     }
 }
+
+/** Triangle de lecture (bouton « Regarder »). */
+@Composable
+fun PlayIcon(color: Color, size: Dp = 14.dp) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        drawPath(Path().apply { moveTo(w * 0.1f, 0f); lineTo(w * 0.95f, h / 2); lineTo(w * 0.1f, h); close() }, color)
+    }
+}
+
+/** Étoile à cinq branches : pleine si [filled], sinon en contour. */
+@Composable
+fun StarIcon(color: Color, filled: Boolean, size: Dp = 22.dp) {
+    Canvas(Modifier.size(size)) {
+        val c = this.size.minDimension / 2
+        val star = Path().apply {
+            for (i in 0 until 10) {
+                val r = c * if (i % 2 == 0) 0.92f else 0.38f
+                val a = Math.PI * (i / 5.0 - 0.5)
+                val x = c + r * kotlin.math.cos(a).toFloat()
+                val y = c + r * kotlin.math.sin(a).toFloat()
+                if (i == 0) moveTo(x, y) else lineTo(x, y)
+            }
+            close()
+        }
+        if (filled) drawPath(star, color) else drawPath(star, color, style = Stroke(width = c * 0.14f))
+    }
+}

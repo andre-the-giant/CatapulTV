@@ -38,8 +38,8 @@ class RowState(val row: HomeRow) {
                 val page = row.source.loadPage(items.size, PAGE_SIZE)
                 failed = false
                 if (page.isEmpty()) endReached = true else items.addAll(page)
-                // La rangée « Applis » arrive d'un coup : pas de page suivante (ni de cartes squelette au bout).
-                if (row.kind == RowKind.APPS) endReached = true
+                // Les rangées « Applis » et « Highlights » arrivent d'un coup : pas de page suivante (ni de cartes squelette au bout).
+                if (row.kind != RowKind.MEDIA) endReached = true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

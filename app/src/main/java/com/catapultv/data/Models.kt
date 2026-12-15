@@ -18,7 +18,11 @@ data class MediaItem(
     val ratings: List<Rating> = emptyList(), // notes (IMDb, Rotten Tomatoes, TMDB)
     val appPackage: String? = null,       // élément qui est une appli (rangée « Applis ») : OK la lance
     val badge: String? = null,            // petite étiquette en bas à droite de la carte (durée d'une vidéo)
+    val origin: ItemOrigin? = null,       // rangée « Highlights » : d'où vient l'élément (rangées mélangées)
 )
+
+/** Origine d'un élément des highlights : l'appli qui l'ouvre, et le format de son image ([wide] : 16:9). */
+data class ItemOrigin(val appPackage: String, val wide: Boolean)
 
 /** Une note : sa source (« IMDb », « 🍅 » critiques Rotten Tomatoes, « 🍿 » public, « TMDB ») et sa valeur affichée. */
 data class Rating(val source: String, val value: String)
@@ -35,8 +39,8 @@ fun interface RowSource {
     suspend fun loadPage(offset: Int, limit: Int): List<MediaItem>
 }
 
-/** Genre de rangée : affiches d'une source (précédées du logo de l'appli), ou tuiles d'applis. */
-enum class RowKind { MEDIA, APPS }
+/** Genre de rangée : affiches d'une source (précédées du logo de l'appli), tuiles d'applis, ou highlights (un élément à la fois). */
+enum class RowKind { MEDIA, APPS, HIGHLIGHTS }
 
 /** Une rangée de l'accueil : une source (Plex films, YouTube abonnements…), ou la rangée « Applis ». */
 data class HomeRow(
