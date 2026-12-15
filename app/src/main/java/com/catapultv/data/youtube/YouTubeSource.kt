@@ -30,10 +30,18 @@ class YouTubeSource(
 
     override suspend fun loadPage(offset: Int, limit: Int): List<MediaItem> {
         if (offset == 0) { nextToken = null; done = false; cursor = 0; seen.clear() }
-        return load(offset, limit).filter { seen.add(it.id) }
+        // Les Shorts sont retirés : une page peut arriver presque vide, on lit alors les suivantes pour la compléter.
+        val items = mutableListOf<MediaItem>()
+        for (round in 1..MAX_ROUNDS) {
+            val page = load(offset + items.size, limit) ?: break
+            page.filterTo(items) { seen.add(it.id) }
+            if (items.size >= limit) break
+        }
+        return items
     }
 
-    private suspend fun load(offset: Int, limit: Int): List<MediaItem> {
+    /** Une page (parfois vide, si elle n'avait que des Shorts), ou null quand il n'y a plus rien. */
+    private suspend fun load(offset: Int, limit: Int): List<MediaItem>? {
         if (!account.configured) return message(offset, "Identifiants Google manquants",
             "Ajoute youtube.clientId et youtube.clientSecret dans local.properties, puis recompile (voir docs/PROGRESS.md, étape 7).")
         if (!account.connected) return message(offset, "YouTube non connecté",
@@ -43,12 +51,12 @@ class YouTubeSource(
             YouTubeContent.SUBSCRIPTIONS -> subscriptionPage(api, limit)
             YouTubeContent.TRENDING -> tokenPage { api.trending(it, limit) }
             YouTubeContent.LIKED -> tokenPage { api.liked(it, limit) }
-            YouTubeContent.PLAYLIST -> tokenPage { api.playlist(playlistId ?: return emptyList(), it, limit) }
+            YouTubeContent.PLAYLIST -> tokenPage { api.playlist(playlistId ?: return null, it, limit) }
         }
     }
 
     /** Abonnements : on avance dans le fil ; les vidéos supprimées entre-temps sont sautées. */
-    private suspend fun subscriptionPage(api: YouTubeApi, limit: Int): List<MediaItem> {
+    private suspend fun subscriptionPage(api: YouTubeApi, limit: Int): List<MediaItem>? {
         val ids = feeds.ids(api)
         while (cursor < ids.size) {
             val chunk = ids.subList(cursor, minOf(cursor + limit, ids.size))
@@ -56,21 +64,25 @@ class YouTubeSource(
             val items = api.videos(chunk)
             if (items.isNotEmpty()) return items
         }
-        return emptyList()
+        return null
     }
 
     /** Pages à jeton : la page suivante part du jeton gardé (les pages sont demandées dans l'ordre). */
-    private suspend inline fun tokenPage(load: (String?) -> YouTubeApi.Page): List<MediaItem> {
-        if (done) return emptyList()
+    private suspend inline fun tokenPage(load: (String?) -> YouTubeApi.Page): List<MediaItem>? {
+        if (done) return null
         val page = load(nextToken)
         nextToken = page.next
         if (page.next == null) done = true
         return page.items
     }
 
-    private fun message(offset: Int, title: String, summary: String): List<MediaItem> =
-        if (offset > 0) emptyList()
+    private fun message(offset: Int, title: String, summary: String): List<MediaItem>? =
+        if (offset > 0) null
         else listOf(MediaItem(id = "yt-message", title = title, meta = "YouTube", summary = summary, credits = ""))
+
+    private companion object {
+        const val MAX_ROUNDS = 5 // une playlist remplie de Shorts ne doit pas épuiser le quota
+    }
 }
 
 /**

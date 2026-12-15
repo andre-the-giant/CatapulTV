@@ -318,7 +318,12 @@ fun HomeScreen() {
                     itemsIndexed(visibleRows, key = { _, state -> System.identityHashCode(state) }) { index, state ->
                         // Aperçu de la rangée suivante atténué (ModulateAlpha : sans calque, presque gratuit).
                         val dimmed = Modifier.graphicsLayer {
-                            alpha = if (index == focusedRow) 1f else 0.35f
+                            alpha = when {
+                                index == focusedRow -> 1f
+                                // Sous les highlights, la rangée « Applis » est visible en entier : à peine atténuée.
+                                state.row.kind == RowKind.APPS && index == focusedRow + 1 -> 0.8f
+                                else -> 0.35f
+                            }
                             compositingStrategy = CompositingStrategy.ModulateAlpha
                         }
                         if (state.row.kind == RowKind.HIGHLIGHTS) HighlightsRow(

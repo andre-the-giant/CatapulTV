@@ -23,6 +23,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /** Petites requêtes HTTP (JSON ou XML) sans bibliothèque. */
 internal object Http {
@@ -38,6 +39,22 @@ internal object Http {
     /** Autre méthode, avec un corps (Drive). */
     suspend fun send(method: String, url: String, headers: Map<String, String>, body: String): String =
         request(url, method, headers, body, 15_000, acceptErrors = false)
+
+    /** Code de réponse de [url] et adresse de redirection éventuelle, sans lire la page ni suivre la redirection. */
+    suspend fun head(url: String, timeoutMs: Int = 4_000): Pair<Int, String?> = withContext(Dispatchers.IO) {
+        val c = URL(url).openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = "HEAD"
+            c.instanceFollowRedirects = false
+            // L'identité par défaut d'Android fait tout rediriger vers m.youtube.com.
+            c.setRequestProperty("User-Agent", "Mozilla/5.0")
+            c.connectTimeout = timeoutMs
+            c.readTimeout = timeoutMs
+            c.responseCode to c.getHeaderField("Location")
+        } finally {
+            c.disconnect()
+        }
+    }
 
     private suspend fun request(
         url: String, method: String, headers: Map<String, String>, body: String?, timeoutMs: Int, acceptErrors: Boolean,
@@ -153,7 +170,7 @@ class YouTubeApi(private val token: suspend () -> String) {
             .distinct()
     }
 
-    /** (identifiant, date de publication) des 15 dernières vidéos d'une chaîne, d'après son flux RSS. */
+    /** (identifiant, date de publication) des 15 dernières vidéos d'une chaîne, d'après son flux RSS, sans les Shorts. */
     private suspend fun channelRss(channelId: String): List<Pair<String, Instant>> {
         val xml = Http.get("https://www.youtube.com/feeds/videos.xml?channel_id=$channelId", timeoutMs = 8_000)
         val parser = Xml.newPullParser().apply {
@@ -163,13 +180,15 @@ class YouTubeApi(private val token: suspend () -> String) {
         val out = mutableListOf<Pair<String, Instant>>()
         var id: String? = null
         var inEntry = false
+        var short = false // le lien d'un Short est « youtube.com/shorts/… »
         while (parser.next() != XmlPullParser.END_DOCUMENT) {
             if (parser.eventType == XmlPullParser.START_TAG) when (parser.name) {
-                "entry" -> { inEntry = true; id = null }
+                "entry" -> { inEntry = true; id = null; short = false }
                 "yt:videoId" -> if (inEntry) id = parser.nextText()
+                "link" -> if (inEntry) short = "/shorts/" in parser.getAttributeValue(null, "href").orEmpty()
                 "published" -> if (inEntry) {
                     val date = runCatching { Instant.parse(parser.nextText()) }.getOrNull()
-                    if (id != null && date != null) out += id!! to date
+                    if (id != null && date != null && !short) out += id!! to date
                 }
             } else if (parser.eventType == XmlPullParser.END_TAG && parser.name == "entry") inEntry = false
         }
@@ -207,11 +226,11 @@ class YouTubeApi(private val token: suspend () -> String) {
         return Page(videos(ids), o.optString("nextPageToken").takeIf { it.isNotEmpty() })
     }
 
-    /** Détails de vidéos (50 au plus), dans l'ordre demandé ; les vidéos supprimées ou privées sont absentes. */
+    /** Détails de vidéos (50 au plus), dans l'ordre demandé ; les vidéos supprimées ou privées et les Shorts sont absents. */
     suspend fun videos(ids: List<String>): List<MediaItem> {
         if (ids.isEmpty()) return emptyList()
         val o = call("videos", mapOf("part" to PARTS, "id" to ids.take(50).joinToString(","), "hl" to "fr"))
-        val byId = o.optJSONArray("items").objects().associate { it.getString("id") to toMediaItem(it) }
+        val byId = withoutShorts(o.optJSONArray("items").objects()).associate { it.getString("id") to toMediaItem(it) }
         return ids.mapNotNull(byId::get)
     }
 
@@ -219,7 +238,31 @@ class YouTubeApi(private val token: suspend () -> String) {
         val params = filter + mapOf("part" to PARTS, "maxResults" to "$size", "hl" to "fr") +
             (pageToken?.let { mapOf("pageToken" to it) } ?: emptyMap())
         val o = call("videos", params)
-        return Page(o.optJSONArray("items").objects().map(::toMediaItem), o.optString("nextPageToken").takeIf { it.isNotEmpty() })
+        return Page(withoutShorts(o.optJSONArray("items").objects()).map(::toMediaItem), o.optString("nextPageToken").takeIf { it.isNotEmpty() })
+    }
+
+    /**
+     * Retire les Shorts. L'API ne les signale pas, mais « youtube.com/shorts/ID » répond 200 pour un Short et redirige
+     * pour une vraie vidéo. On ne demande que pour les vidéos assez courtes pour en être. Dans le doute, la vidéo reste.
+     */
+    private suspend fun withoutShorts(videos: List<JSONObject>): List<JSONObject> = coroutineScope {
+        videos.map { v ->
+            async {
+                val length = v.optJSONObject("contentDetails")?.optString("duration").orEmpty()
+                v.takeUnless { canBeShort(length) && isShort(v.getString("id")) }
+            }
+        }.awaitAll().filterNotNull()
+    }
+
+    private suspend fun isShort(id: String): Boolean = knownShorts[id] ?: try {
+        val (code, location) = Http.head("https://www.youtube.com/shorts/$id")
+        when {
+            code == 200 -> true
+            "/watch" in location.orEmpty() -> false
+            else -> null // YouTube ne répond pas normalement : on redemandera la prochaine fois
+        }?.also { knownShorts[id] = it } ?: false
+    } catch (e: IOException) {
+        false
     }
 
     private fun toMediaItem(v: JSONObject): MediaItem {
@@ -257,8 +300,13 @@ class YouTubeApi(private val token: suspend () -> String) {
 
     private companion object {
         const val PARTS = "snippet,contentDetails,statistics"
+        val knownShorts = ConcurrentHashMap<String, Boolean>()
     }
 }
+
+/** Un Short dure 3 minutes au plus (avec une petite marge : les durées sont arrondies). Durée nulle : un direct. */
+internal fun canBeShort(iso: String): Boolean =
+    runCatching { Duration.parse(iso) }.getOrNull()?.seconds in 1L..185L
 
 /** « PT1H2M3S » → « 1:02:03 » ; « PT4M5S » → « 4:05 ». */
 internal fun formatDuration(iso: String): String? {

@@ -57,11 +57,19 @@ import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.catapultv.data.MediaItem
+import com.catapultv.data.RowKind
 import com.catapultv.data.RowState
 import kotlinx.coroutines.delay
 
 /** Temps d'affichage d'un élément avant de passer au suivant. */
 private const val SLIDE_MS = 8_000L
+
+/**
+ * Hauteur des images (affiches 2:3 et miniatures 16:9) : assez basse pour que la rangée « Applis », dessous,
+ * soit visible en entier dans la zone des rangées.
+ */
+internal val HighlightHeight = WideHeight
+internal val HighlightPosterWidth = HighlightHeight * 2 / 3
 
 /**
  * Les highlights : un élément à la fois, son affiche et le bouton « Regarder » ; son titre, sa description et son image
@@ -85,10 +93,10 @@ fun HighlightsRow(
 
     Row(
         modifier.fillMaxWidth().padding(start = Safe.horizontal, end = Safe.horizontal, top = 10.dp, bottom = 12.dp)
-            .height(PosterHeight),
+            .height(HighlightHeight),
         verticalAlignment = Alignment.Bottom,
     ) {
-        val item = items.getOrNull(index) ?: run { SkeletonCard(wide = false); return@Row }
+        val item = items.getOrNull(index) ?: run { SkeletonCard(RowKind.HIGHLIGHTS, wide = false); return@Row }
 
         fun show(step: Int) {
             if (items.size < 2) return
@@ -105,14 +113,12 @@ fun HighlightsRow(
         }
         // Affiches des voisins prêtes d'avance (logos et fonds : voir prefetchAround).
         LaunchedEffect(index) {
-            listOf(index + 1, index - 1).mapNotNull { items[it.mod(items.size)].posterUrl }.forEach {
+            listOf(index + 1, index - 1).mapNotNull { items[it.mod(items.size)].highlightImage }.forEach {
                 SingletonImageLoader.get(context).enqueue(ImageRequest.Builder(context).data(it).build())
             }
         }
 
-        // Place fixe, à la largeur de la plus grande image : le bouton ne bouge pas d'un élément à l'autre.
-        val slot = if (items.any { it.origin?.wide == true }) WideWidth else PosterWidth
-        HighlightPoster(item, direction, Modifier.width(slot))
+        HighlightPoster(item, direction)
         Spacer(Modifier.width(24.dp))
         Column {
             Text("Highlights", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
@@ -146,25 +152,32 @@ fun HighlightsRow(
     }
 }
 
-/** L'image de l'élément, avec la même transition que le titre de la vitrine : elle arrive du côté où l'on va. */
+/** L'affiche (Plex), ou la miniature en grande taille (YouTube ; la petite si la grande n'existe pas). */
+private val MediaItem.highlightImage: String? get() = if (origin?.wide == true) backdropUrl ?: posterUrl else posterUrl
+
+/**
+ * L'image de l'élément, avec la même transition que le titre de la vitrine : elle arrive du côté où l'on va.
+ * Ne pas lui imposer de largeur : l'affiche serait étirée. Entre une affiche et une miniature, la largeur
+ * s'anime et le bouton suit.
+ */
 @Composable
-private fun HighlightPoster(item: MediaItem, direction: Int, modifier: Modifier) {
+private fun HighlightPoster(item: MediaItem, direction: Int) {
     val slide = with(LocalDensity.current) { 40.dp.roundToPx() }
     AnimatedContent(
         targetState = item,
         contentKey = { it.id },
         transitionSpec = {
             (slideInHorizontally(tween(380, easing = FastOutSlowInEasing)) { direction * slide } + fadeIn(tween(380))) togetherWith
-                (slideOutHorizontally(tween(260)) { -direction * slide / 2 } + fadeOut(tween(200))) using SizeTransform(clip = false)
+                (slideOutHorizontally(tween(260)) { -direction * slide / 2 } + fadeOut(tween(200))) using
+                SizeTransform(clip = false) { _, _ -> tween(380, easing = FastOutSlowInEasing) }
         },
         contentAlignment = Alignment.BottomStart,
-        modifier = modifier,
         label = "highlight-poster",
     ) { current ->
-        val size = if (current.origin?.wide == true) Modifier.size(WideWidth, WideHeight) else Modifier.size(PosterWidth, PosterHeight)
+        val size = if (current.origin?.wide == true) Modifier.size(WideWidth, HighlightHeight) else Modifier.size(HighlightPosterWidth, HighlightHeight)
         Box(size.background(current.color)) {
             AsyncImage(
-                model = current.posterUrl, contentDescription = current.title,
+                model = current.highlightImage, contentDescription = current.title,
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
             )
         }

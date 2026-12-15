@@ -143,13 +143,14 @@ Issue de UI UX Pro Max (style « Modern Dark Cinema », adapté : angles droits,
 ## Étape 13, highlights (2026-12-14, branche `worktree-highlights`)
 - **Étoile** : `RowSpec.starred`, enregistrée avec la rangée (`"star": true`), donc sauvegardée et synchronisée par Drive. Bouton à droite de chaque rangée dans `RowsEditor.kt`. Une télé avec une version plus ancienne efface les étoiles si elle enregistre ses rangées.
 - **Contenu** : `Highlights.kt` (`HighlightsSource`, `mixHighlights`). Rangée Plex « tout » : on lit ses ajouts récents. Une rangée lente n'est pas attendue plus de 4 s si une autre a répondu, mais son chargement n'est jamais annulé : annuler `PlexSession.connection` ferait échouer les rangées normales du même serveur.
-- **Affichage** : `HighlightsRow.kt` (affiche, bouton, carrés) ; titre, description et fond par `Hero` et `Backdrop`, donc même transition. 8 s par élément (`SLIDE_MS`), en boucle, seulement quand la rangée est sélectionnée et CatapulTV à l'écran.
+- **Affichage** : `HighlightsRow.kt` (affiche 2:3 ou grande miniature YouTube 16:9, bouton, carrés ; 118 dp de haut pour que la rangée « Applis » soit visible en entier dessous) ; titre, description et fond par `Hero` et `Backdrop`, donc même transition. 8 s par élément (`SLIDE_MS`), en boucle, seulement quand la rangée est sélectionnée et CatapulTV à l'écran.
 - « Regarder » ouvre la fiche dans Plex, ou la vidéo dans YouTube. Lecture directe possible plus tard : `plex://watch/video?uri=server://…` (voir `PlexApi.detailsUri`).
+- **Shorts retirés de toutes les rangées YouTube** (demandé le 2026-12-14) : abonnements, d'après le lien du flux RSS (gratuit) ; autres rangées, `youtube.com/shorts/ID` (200 = Short, redirection vers `/watch` = vidéo), seulement pour les vidéos de 3 min ou moins. Garder `User-Agent: Mozilla/5.0` : avec celui d'Android, tout est redirigé vers m.youtube.com.
 - Au lancement, la sélection attend les highlights 6 s au plus, puis va sur les applis.
 - **À vérifier sur la télé** : aspect, fluidité du diaporama, ▲ ▼ autour de la rangée, étoile à la télécommande.
 
 ## Tests automatiques
-- `./gradlew testDebugUnitTest` (24 tests) : villes, météo (vraie réponse de Kingston dans `app/src/test/resources`), rangées enregistrées, règles de synchro, mélange des highlights.
+- `./gradlew testDebugUnitTest` (25 tests) : villes, météo (vraie réponse de Kingston dans `app/src/test/resources`), rangées enregistrées, règles de synchro, mélange des highlights.
 
 ## Performances (2026-12-13, important)
 - Mesuré : 600 ms par image au départ → **~30 ms** (5-9 % d'images en retard). Causes trouvées, dans l'ordre :
