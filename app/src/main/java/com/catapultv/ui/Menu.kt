@@ -6,8 +6,6 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -15,25 +13,19 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Border
-import androidx.tv.material3.ClickableSurfaceDefaults
 import com.catapultv.R
 
 // --- Style « Ciné ambiant » des menus ---
 // Fond : l'image de l'accueil floutée et assombrie. Panneaux en verre (blanc translucide, filet fin).
-// Sélection : verre plus clair, contour blanc fin, léger agrandissement. Un seul accent, discret : [Accent].
+// Sélection : le rose balaie l'élément (voir ActionButton.kt, commun à tous les boutons). [Accent] : textes d'information.
 // Angles droits partout.
 
-/** Verre : panneau au repos, sélectionné, appuyé. */
+/** Verre : panneau au repos. */
 val Glass = Color.White.copy(alpha = 0.07f)
-val GlassFocused = Color.White.copy(alpha = 0.18f)
-val GlassPressed = Color.White.copy(alpha = 0.26f)
 
 /** Filet du verre au repos, et contour de la sélection. */
 val Hairline = Color.White.copy(alpha = 0.10f)
@@ -43,29 +35,6 @@ val FocusLine = Color.White.copy(alpha = 0.85f)
 val MenuText = Color(0xFFF4F4F6)
 val MenuTextDim = Color.White.copy(alpha = 0.62f)
 val MenuTextFaint = Color.White.copy(alpha = 0.40f)
-
-/** Agrandissement de l'élément sélectionné dans les menus. */
-const val MenuFocusScale = 1.03f
-
-/** Couleurs d'un élément de menu en verre. [content] : couleur du texte au repos (accent si c'est le choix actuel). */
-@Composable
-fun glassColors(content: Color = MenuText) = ClickableSurfaceDefaults.colors(
-    containerColor = Glass, contentColor = content,
-    focusedContainerColor = GlassFocused, focusedContentColor = MenuText,
-    pressedContainerColor = GlassPressed, pressedContentColor = MenuText,
-    disabledContainerColor = Color.White.copy(alpha = 0.03f), disabledContentColor = MenuTextFaint,
-)
-
-/** Filet fin au repos, contour blanc à la sélection. */
-@Composable
-fun glassBorder() = ClickableSurfaceDefaults.border(
-    border = Border(BorderStroke(1.dp, Hairline), shape = RectangleShape),
-    focusedBorder = Border(BorderStroke(1.5.dp, FocusLine), shape = RectangleShape),
-    pressedBorder = Border(BorderStroke(1.5.dp, FocusLine), shape = RectangleShape),
-)
-
-@Composable
-fun glassScale() = ClickableSurfaceDefaults.scale(focusedScale = MenuFocusScale)
 
 /**
  * Fond des menus : la dernière image de l'accueil (fond + image de l'élément), réduite, floutée et assombrie.

@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -40,7 +39,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -53,9 +51,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Border
-import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.catapultv.data.OrderedSelection
 import com.catapultv.data.RowSpec
@@ -284,7 +279,7 @@ internal fun EditorFrame(
 }
 
 /**
- * Liste ordonnée d'une sélection : OK sur un élément le prend (contour d'accent), ▲ ▼ le déplacent, OK ou Retour le posent.
+ * Liste ordonnée d'une sélection : OK sur un élément le prend (contour blanc), ▲ ▼ le déplacent, OK ou Retour le posent.
  * Bouton « Terminer » en bas. [trailing] : bouton à droite de chaque élément (étoile des rangées).
  */
 @Composable
@@ -349,34 +344,22 @@ internal fun <T> ColumnScope.OrderColumn(
             }
         }
         Spacer(Modifier.height(14.dp))
-        DoneButton(enabled = doneEnabled, onClick = { movingId = null; onDone() })
+        ActionButton("Terminer", onClick = { movingId = null; onDone() }, modifier = Modifier.fillMaxWidth(), enabled = doneEnabled, fillWidth = true)
     }
 }
 
-/** Case à cocher carrée ; contour blanc quand elle a le focus. */
+/** Case à cocher carrée, rose quand elle est cochée ; couleurs inversées sur le fond rose de la sélection. */
 @Composable
 internal fun CheckCell(checked: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.size(40.dp),
-        shape = ClickableSurfaceDefaults.shape(RectangleShape),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.Transparent, focusedContainerColor = GlassFocused, pressedContainerColor = GlassPressed,
-        ),
-        border = ClickableSurfaceDefaults.border(
-            focusedBorder = Border(BorderStroke(1.5.dp, FocusLine), shape = RectangleShape),
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f),
-    ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier.size(20.dp)
-                    .background(if (checked) Accent else Color.Transparent)
-                    .border(1.5.dp, if (checked) Accent else MenuTextFaint),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (checked) Text("✓", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0B1220))
-            }
+    ActionSurface(onClick, modifier.size(40.dp), bare = true, focusedScale = 1.08f) { focused ->
+        val box = if (focused) Color.White else ActionPink
+        Box(
+            Modifier.size(20.dp)
+                .background(if (checked) box else Color.Transparent)
+                .border(1.5.dp, if (checked || focused) box else MenuTextFaint),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) Text("✓", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (focused) ActionPink else Color.White)
         }
     }
 }
@@ -384,37 +367,18 @@ internal fun CheckCell(checked: Boolean, onClick: () -> Unit, modifier: Modifier
 /** Étoile d'une rangée (même hauteur qu'elle) : pleine si ses nouveautés passent dans les highlights. */
 @Composable
 private fun StarCell(starred: Boolean, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.size(54.dp),
-        shape = ClickableSurfaceDefaults.shape(RectangleShape),
-        colors = glassColors(),
-        border = glassBorder(),
-        scale = glassScale(),
-    ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            StarIcon(if (starred) Accent else MenuTextFaint, filled = starred)
-        }
+    ActionSurface(onClick, Modifier.size(54.dp)) { focused ->
+        StarIcon(if (focused) Color.White else if (starred) ActionPink else MenuTextFaint, filled = starred)
     }
 }
 
-/** Un élément de la liste ordonnée : numéro, titre, puis sous-titre. Contour d'accent pendant le déplacement. */
+/** Un élément de la liste ordonnée : numéro, titre, puis sous-titre. Contour blanc pendant le déplacement. */
 @Composable
 private fun OrderRow(position: Int, title: String, subtitle: String, moving: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth().height(54.dp),
-        shape = ClickableSurfaceDefaults.shape(RectangleShape),
-        colors = glassColors(),
-        border = if (moving) ClickableSurfaceDefaults.border(
-            border = Border(BorderStroke(1.5.dp, Accent), shape = RectangleShape),
-            focusedBorder = Border(BorderStroke(2.dp, Accent), shape = RectangleShape),
-        ) else glassBorder(),
-        scale = glassScale(),
-    ) {
+    ActionSurface(onClick, modifier.fillMaxWidth().height(54.dp), held = moving) { focused ->
         Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "$position", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = MenuTextFaint,
+                "$position", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (focused) Color.White else MenuTextFaint,
                 modifier = Modifier.width(30.dp),
             )
             Column(Modifier.weight(1f)) {
@@ -422,27 +386,10 @@ private fun OrderRow(position: Int, title: String, subtitle: String, moving: Boo
                 Text(
                     subtitle,
                     fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = if (moving) Modifier else Modifier.alpha(0.7f),
+                    modifier = Modifier.alpha(if (focused) 0.9f else 0.7f),
                 )
             }
-            if (moving) Text("▲▼", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Accent)
-        }
-    }
-}
-
-@Composable
-private fun DoneButton(enabled: Boolean, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.fillMaxWidth().height(48.dp),
-        shape = ClickableSurfaceDefaults.shape(RectangleShape),
-        colors = glassColors(),
-        border = glassBorder(),
-        scale = glassScale(),
-    ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Terminer", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            if (moving) Text("▲▼", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
         }
     }
 }

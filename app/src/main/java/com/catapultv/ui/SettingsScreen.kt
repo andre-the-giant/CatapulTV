@@ -28,16 +28,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.LocalContentColor
-import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.catapultv.BuildConfig
 import com.catapultv.data.BootSetting
@@ -227,24 +224,20 @@ internal fun SettingsFrame(
     }
 }
 
-/** Une entrée : icône, titre, valeur à droite. Verre au repos, verre clair et contour blanc quand sélectionnée. */
+/** Une entrée : icône, titre, valeur à droite. Même style que les boutons (ActionSurface). */
 @Composable
 private fun SettingsEntry(item: SettingsItem, modifier: Modifier) {
-    Surface(
+    ActionSurface(
         onClick = item.onClick,
         enabled = item.enabled,
         modifier = modifier.fillMaxWidth().height(56.dp),
-        shape = ClickableSurfaceDefaults.shape(RectangleShape),
-        colors = glassColors(),
-        border = glassBorder(),
-        scale = glassScale(),
-    ) {
+    ) { focused ->
         Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             MenuIconView(item.icon, LocalContentColor.current.copy(alpha = 0.85f), size = 20.dp)
             Spacer(Modifier.width(16.dp))
             Text(item.title, fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
             Text(
-                item.value, fontSize = 14.sp, color = LocalContentColor.current.copy(alpha = 0.55f),
+                item.value, fontSize = 14.sp, color = LocalContentColor.current.copy(alpha = if (focused) 0.9f else 0.55f),
                 maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End,
                 modifier = Modifier.width(140.dp).padding(start = 8.dp),
             )

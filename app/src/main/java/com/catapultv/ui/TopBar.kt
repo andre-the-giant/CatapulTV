@@ -193,8 +193,10 @@ private fun BarButton(
         colors = IconButtonDefaults.colors(
             containerColor = PillColor,
             contentColor = Color.White,
-            focusedContainerColor = Color.White,
-            focusedContentColor = Color.Black,
+            focusedContainerColor = ActionPink,
+            focusedContentColor = Color.White,
+            pressedContainerColor = ActionPink,
+            pressedContentColor = Color.White,
         ),
     ) { content() }
 }

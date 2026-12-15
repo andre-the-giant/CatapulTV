@@ -146,7 +146,8 @@ Issue de UI UX Pro Max (style « Modern Dark Cinema », adapté : angles droits,
 - **Affichage** : `HighlightsRow.kt` (affiche 2:3 ou grande miniature YouTube 16:9, bouton, carrés ; 118 dp de haut pour que la rangée « Applis » soit visible en entier dessous) ; titre, description et fond par `Hero` et `Backdrop`, donc même transition. 8 s par élément (`SLIDE_MS`), en boucle, seulement quand la rangée est sélectionnée et CatapulTV à l'écran.
 - « Regarder » ouvre la fiche dans Plex, ou la vidéo dans YouTube. Lecture directe possible plus tard : `plex://watch/video?uri=server://…` (voir `PlexApi.detailsUri`).
 - **Shorts retirés de toutes les rangées YouTube** (demandé le 2026-12-14) : abonnements, d'après le lien du flux RSS (gratuit) ; autres rangées, `youtube.com/shorts/ID` (200 = Short, redirection vers `/watch` = vidéo), seulement pour les vidéos de 3 min ou moins. Garder `User-Agent: Mozilla/5.0` : avec celui d'Android, tout est redirigé vers m.youtube.com.
-- **Bouton « Regarder »** : rose du logo YWS (`ActionPink`, Theme.kt), choisi à la place du verre jugé moche. Marge de 12 dp sous la rangée « Applis », la même qu'au-dessus de la météo (`RowsAreaHeight`).
+- **Boutons, un seul style partout** (demandé le 2026-12-14, d'après UI UX Pro Max) : `ActionButton` et `ActionSurface` (`ActionButton.kt`). Verre et filet rose au repos ; le rose du logo YWS balaie l'élément quand il est sélectionné. Sert aux boutons, réglages, listes, cases, étoiles ; barre du haut en rose aussi. Affiches, applis et cartes météo gardent le contour blanc.
+- Marge de 12 dp sous la rangée « Applis », la même qu'au-dessus de la météo (`RowsAreaHeight`).
 - Au lancement, la sélection attend les highlights 6 s au plus, puis va sur les applis.
 - **À vérifier sur la télé** : aspect, fluidité du diaporama, ▲ ▼ autour de la rangée, étoile à la télécommande.
 

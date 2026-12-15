@@ -30,14 +30,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.catapultv.data.City
 import com.catapultv.data.Provinces
@@ -132,13 +129,10 @@ private fun ListEntry(
     modifier: Modifier = Modifier,
     onFocused: () -> Unit = {},
 ) {
-    Surface(
+    ActionSurface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth().height(42.dp).onFocusChanged { if (it.isFocused) onFocused() },
-        shape = ClickableSurfaceDefaults.shape(RectangleShape),
-        colors = glassColors(content = if (selected) Accent else MenuText),
-        border = glassBorder(),
-        scale = glassScale(),
+        mark = selected, // filet rose : le choix actuel
     ) {
         Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(

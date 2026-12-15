@@ -122,7 +122,7 @@ private fun AppChoice(app: AppInfo, checked: Boolean, onClick: () -> Unit, modif
                 }
                 if (checked) {
                     Box(
-                        Modifier.align(Alignment.TopEnd).size(24.dp).background(Accent),
+                        Modifier.align(Alignment.TopEnd).size(24.dp).background(ActionPink),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text("✓", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0B1220))

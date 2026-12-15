@@ -55,8 +55,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.catapultv.R
 import com.catapultv.data.City
@@ -283,24 +281,7 @@ private fun StepProgress(state: OnboardingState) {
 private fun StepButtons(buttons: List<Pair<String, () -> Unit>>, firstButton: FocusRequester) {
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         buttons.forEachIndexed { i, (label, action) ->
-            StepButton(label, action, if (i == 0) Modifier.focusRequester(firstButton) else Modifier)
-        }
-    }
-}
-
-/** Bouton d'étape : verre, plus clair et contour blanc quand il a le focus. */
-@Composable
-private fun StepButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.height(52.dp),
-        shape = ClickableSurfaceDefaults.shape(RectangleShape),
-        colors = glassColors(),
-        border = glassBorder(),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
-    ) {
-        Box(Modifier.fillMaxHeight().padding(horizontal = 26.dp), contentAlignment = Alignment.Center) {
-            Text(label, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+            ActionButton(label, action, if (i == 0) Modifier.focusRequester(firstButton) else Modifier)
         }
     }
 }
@@ -478,13 +459,9 @@ private fun CityConfirmStep(state: OnboardingState, cityStore: CityStore) {
 
 @Composable
 private fun CityChoice(city: City, onFocused: () -> Unit, onClick: () -> Unit, modifier: Modifier) {
-    Surface(
+    ActionSurface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth().height(58.dp).onFocusChanged { if (it.isFocused) onFocused() },
-        shape = ClickableSurfaceDefaults.shape(RectangleShape),
-        colors = glassColors(),
-        border = glassBorder(),
-        scale = glassScale(),
     ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.Center) {
             Text(city.name, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

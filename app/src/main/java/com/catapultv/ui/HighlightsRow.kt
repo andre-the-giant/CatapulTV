@@ -36,7 +36,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -50,8 +49,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
@@ -123,7 +120,9 @@ fun HighlightsRow(
         Column {
             Text("Highlights", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
             Spacer(Modifier.height(10.dp))
-            WatchButton(
+            ActionButton(
+                "Regarder",
+                icon = { PlayIcon(Color.White) },
                 onClick = { openItem(context, item, item.origin?.appPackage.orEmpty()) },
                 modifier = Modifier
                     .focusRequester(focusRequester)
@@ -180,30 +179,6 @@ private fun HighlightPoster(item: MediaItem, direction: Int) {
                 model = current.highlightImage, contentDescription = current.title,
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
             )
-        }
-    }
-}
-
-/** Rose plein quand il est sélectionné, sombre et translucide sinon (la sélection est dans la barre du haut). */
-@Composable
-private fun WatchButton(onClick: () -> Unit, modifier: Modifier) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.height(46.dp),
-        shape = ClickableSurfaceDefaults.shape(RectangleShape),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = ActionPink.copy(alpha = 0.4f), contentColor = Color.White,
-            focusedContainerColor = ActionPink, focusedContentColor = Color.White,
-            pressedContainerColor = ActionPink.copy(alpha = 0.8f), pressedContentColor = Color.White,
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
-    ) {
-        Row(
-            Modifier.height(46.dp).padding(horizontal = 22.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            PlayIcon(Color.White)
-            Text("Regarder", fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
