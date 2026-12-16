@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -60,7 +61,10 @@ import com.catapultv.data.MediaItem
 import com.catapultv.data.OnboardingState
 import com.catapultv.data.RowKind
 import com.catapultv.data.RowState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -94,9 +98,11 @@ private val NoAutoScroll = object : BringIntoViewSpec {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun HomeScreen(homePresses: Int = 0) {
+fun HomeScreen(
+    homePresses: Int = 0,
+    homeRows: HomeRows = LocalContext.current.let { context -> remember { HomeRows(context) } },
+) {
     val context = LocalContext.current
-    val homeRows = remember { HomeRows(context) }
     LaunchedEffect(homeRows) { homeRows.run() }
     // Portée qui survit à l'écran « Mes rangées » (déclarée avant le retour anticipé ci-dessous).
     val scope = rememberCoroutineScope()
@@ -213,6 +219,11 @@ fun HomeScreen(homePresses: Int = 0) {
     // et le logo de l'appli (seul élément sélectionnable tant que la rangée charge).
     val entryFocus = remember(rowStates) { rowStates.associateWith { FocusRequester() } }
     val logoFocus = remember(rowStates) { rowStates.associateWith { FocusRequester() } }
+    // Défilement horizontal de chaque rangée : « haut » la ramène au début avant de viser sa première affiche
+    // (dans une rangée restée défilée à droite, ni l'affiche ni le logo n'existent).
+    val rowLists = remember(rowStates) { rowStates.associateWith { LazyListState() } }
+    // « Haut » en cours : le filet de sécurité attend, et les appuis répétés aussi.
+    var movingUp by remember { mutableStateOf(false) }
     val backdrop = rememberBackdropState()
     // Sens du dernier déplacement, pour les transitions : +1 droite, -1 gauche, 0 changement de rangée.
     var direction by remember { mutableIntStateOf(0) }
@@ -245,16 +256,23 @@ fun HomeScreen(homePresses: Int = 0) {
     }
     // La rangée sélectionnée reste toujours calée en haut de la zone.
     LaunchedEffect(focusedRow) {
-        listState.animateScrollToItem(focusedRow)
+        // Un autre défilement (« haut ») peut interrompre celui-ci : sans ce « catch », l'interruption arrêterait
+        // aussi le filet de sécurité. Une vraie annulation (rangée changée, écran quitté) passe quand même.
+        suspend fun settle() = try {
+            listState.animateScrollToItem(focusedRow)
+        } catch (e: CancellationException) {
+            currentCoroutineContext().ensureActive()
+        }
+        settle()
         // Filet de sécurité : si une rangée change de hauteur ou disparaît et décale la sélection hors de sa place
         // (voire sous le bas de l'écran), on la recale dès que plus rien ne défile.
         snapshotFlow {
-            Triple(listState.isScrollInProgress, listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+            Triple(listState.isScrollInProgress || movingUp, listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
         }.collect { (scrolling, first, offset) ->
             val misplaced = first != focusedRow || offset != 0
             // Tout en bas, la dernière rangée ne peut pas toujours monter jusqu'en haut : on ne force pas.
             val reachable = first > focusedRow || listState.canScrollForward
-            if (!scrolling && misplaced && reachable) listState.animateScrollToItem(focusedRow)
+            if (!scrolling && misplaced && reachable) settle()
         }
     }
 
@@ -317,10 +335,17 @@ fun HomeScreen(homePresses: Int = 0) {
                             if (ev.type != KeyEventType.KeyDown || ev.key != Key.DirectionUp || focusedRow == 0)
                                 return@onPreviewKeyEvent false
                             val target = visibleRows.getOrNull(focusedRow - 1) ?: return@onPreviewKeyEvent false
+                            if (movingUp) return@onPreviewKeyEvent true
                             val targetIndex = focusedRow - 1
+                            movingUp = true // avant le saut, sinon le filet de sécurité l'annule
                             scope.launch {
-                                listState.scrollToItem(targetIndex)
-                                enterRow(target)
+                                try {
+                                    listState.scrollToItem(targetIndex)
+                                    rowLists[target]?.scrollToItem(0)
+                                    enterRow(target)
+                                } finally {
+                                    movingUp = false
+                                }
                             }
                             true
                         },
@@ -359,6 +384,7 @@ fun HomeScreen(homePresses: Int = 0) {
                             },
                             onRowFocused = { focusedRowState = state },
                             firstItemFocusRequester = entryFocus[state],
+                            rowList = rowLists.getValue(state),
                             logoFocusRequester = logoFocus[state],
                         )
                     }

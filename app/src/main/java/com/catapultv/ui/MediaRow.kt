@@ -72,6 +72,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -110,11 +111,11 @@ fun MediaRow(
     onRowFocused: () -> Unit,
     modifier: Modifier = Modifier,
     firstItemFocusRequester: FocusRequester? = null,
+    rowList: LazyListState = rememberLazyListState(), // défilement horizontal, commandé par l'accueil quand on remonte
     logoFocusRequester: FocusRequester? = null, // le logo de l'appli : seul élément sélectionnable pendant le chargement
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val rowList = rememberLazyListState()
     val backdrop = LocalBackdrop.current
     var rowOrigin by remember { mutableStateOf(Offset.Zero) }
     var focusedIndex by remember { mutableIntStateOf(-1) } // -1 : le logo

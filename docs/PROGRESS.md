@@ -105,6 +105,7 @@ le relire en début de session suffit pour reprendre. Le tenir court et à jour.
 
 ## Correctifs après essai sur la télé (2026-12-14, après-midi)
 - **Plantage « dernière rangée »** (vu par l'utilisateur : impossible de remonter, rangée sélectionnée sous le bas de l'écran). Cause : une rangée YouTube encore en chargement n'a que son logo ; « haut » visait sa première affiche (inexistante) et rien ne se passait ; puis, en arrivant, les vidéos agrandissaient la rangée et poussaient la sélection hors de l'écran. Corrigé : **cartes squelette** à la taille exacte des vraies pendant le chargement (et 2 au bout pendant la page suivante), `RowState.isLoading`/`loading` ; « haut » se rabat sur le logo (`logoFocusRequester`) ; la rangée sélectionnée est retenue elle-même (`focusedRowState`), pas sa place ; filet de sécurité qui recale la rangée en haut dès que plus rien ne défile.
+- **Même symptôme, autre cause** (Sony, 2026-12-15 au matin ; reproduit sur le Mac, journaux de la Sony non lus) : « haut » vers une rangée restée défilée à droite visait sa première affiche ou son logo, tous deux hors écran donc inexistants ; la liste sautait mais la sélection ne suivait pas. Un 2e « haut » interrompait le recalage, et l'annulation arrêtait le filet de sécurité pour de bon. Corrigé (`HomeScreen.kt`) : défilement horizontal remonté dans l'accueil (`rowLists`), remis à 0 avant de viser l'affiche ; `settle()` survit à l'interruption ; `movingUp` (mis **avant** de lancer le saut) fait attendre le filet et ignore les appuis répétés.
 - Texte sous le code YouTube : décrit l'écran anglais « Google hasn't verified this app » > Advanced > Go to CatapulTV (normal pour une appli non validée, la validation Google n'est pas nécessaire en usage perso).
 - « À regarder plus tard » (Watch Later) : **inaccessible** par l'API YouTube officielle (vérifié dans l'historique de l'API : listes vides depuis le 15/09/2016, confirmé le 28/01/2021). Les applis qui l'affichent (SmartTube) passent par l'API interne non officielle. **Décision de l'utilisateur : une playlist normale** à la place, rien à coder.
 - **Image par défaut = la mire** (photo de la mire PM5544 envoyée par l'utilisateur) : `drawable-nodpi/mire.webp`, recadrée en 16:9 et **assombrie dans le fichier** (voile noir 55 %). `Backdrop` l'utilise comme image (en haut à droite, bords fondus) quand rien n'est sélectionné (démarrage) ou que l'élément n'a pas d'image (applis, messages, image introuvable) ; le dégradé garde la couleur de l'élément (bannière de l'appli).
@@ -157,7 +158,8 @@ Issue de UI UX Pro Max (style « Modern Dark Cinema », adapté : angles droits,
 - Règle : les requêtes réseau bloquantes tournent dans une portée à part (`background`) ; sinon une annulation attend la fin de la requête. Annuler un écran n'annule pas la recherche d'un serveur : d'autres rangées peuvent l'attendre.
 
 ## Tests automatiques
-- `./gradlew testDebugUnitTest` (29 tests) : villes, météo (vraie réponse de Kingston dans `app/src/test/resources`), rangées enregistrées, règles de synchro, choix de l'adresse Plex, mélange des highlights, Shorts.
+- `./gradlew testDebugUnitTest` (33 tests) : villes, météo (vraie réponse de Kingston dans `app/src/test/resources`), rangées enregistrées, règles de synchro, choix de l'adresse Plex, mélange des highlights, Shorts.
+- `HomeNavigationTest` (Robolectric) : le vrai accueil avec des rangées factices (`HomeRows(context, fixedRows)`), piloté par les touches de la télécommande. À compléter pour tout bug de navigation, sans télé ni capture.
 
 ## Performances (2026-12-13, important)
 - Mesuré : 600 ms par image au départ → **~30 ms** (5-9 % d'images en retard). Causes trouvées, dans l'ordre :
@@ -171,6 +173,7 @@ Issue de UI UX Pro Max (style « Modern Dark Cinema », adapté : angles droits,
 - **Bug de la dernière rangée** : elle ne montait pas en haut (rangée précédente visible par-dessus la vitrine), car la marge basse supposait une rangée d'affiches (190 dp) et une rangée YouTube est moins haute. Marge = `RowsAreaHeight`. Vérifié : descente jusqu'en bas, droite, remontée.
 
 ## Journal (une ligne par session, la plus récente en haut)
+- 2026-12-15 (matin) : rangée sélectionnée bloquée sous l'écran : cause trouvée, corrigée, 4 tests de navigation ajoutés. Installé sur les deux télés : Chromecast le matin, Sony le soir (même APK, service Home actif après l'installation). Pas encore essayé à la télécommande. PROCHAINE SESSION : essayer « Remontée des rangées » (liste « Reste à vérifier ») sur les deux télés.
 - 2026-12-14 (22 h à 23 h) : étape 13 : highlights, Shorts retirés des rangées YouTube, un seul style de bouton (rose YWS). Installé sur les deux télés, fusionné dans `main`. PROCHAINE SESSION : regarder la Sony, vérifier l'accueil guidé (Retour et Home à l'étape 1) ; idée : rafraîchir les highlights sans redémarrer l'appli.
 - 2026-12-14 (21 h 30 à 22 h) : touche Home interceptée, ouverture au démarrage, premiers tests, étape 12 (sauvegarde et synchro Drive). Installé sur les deux télés, service Home actif sur les deux. La Sony n'était pas figée : elle attend à l'étape 1 de l'accueil guidé. Drive et YouTube séparés en deux connexions, sauvegarde confirmée par l'utilisateur. PROCHAINE SESSION : vérifier reprise et synchro avec la Sony, télé éteinte/rallumée, aspect des nouveaux écrans.
 - 2026-12-14 (nuit) : `README.md` écrit (présentation, architecture, environnement local). À faire : remplacer `LIEN_DU_STORE` par la fiche Google Play, retirer les mentions « en développement » quand la sauvegarde Drive sera prête, mettre à jour `PRIVACY.md`.
@@ -199,6 +202,7 @@ Issue de UI UX Pro Max (style « Modern Dark Cinema », adapté : angles droits,
 - Fluidité (version optimisée) : rangée Applis 27 ms, 0,9 % en retard ; rangée Plex 29 ms, 9,5 % (comme avant).
 
 ## Reste à vérifier à l'œil
+- **Remontée des rangées** : loin à droite dans une rangée, descendre, puis « haut » plusieurs fois vite : on remonte jusqu'en haut.
 - **Drive, 2e télé** : connecter Drive sur la Sony (accueil guidé, étape 3) : « Réglages retrouvés » proposé ? Puis changer une rangée partagée et la voir arriver sur l'autre télé.
 - Démarrage : télé débranchée puis rebranchée, CatapulTV s'ouvre ; touche Home avec la vraie télécommande.
 - Alertes météo : la ville de Québec en avait deux le 2026-12-14 (requête vérifiée, affichage à voir).

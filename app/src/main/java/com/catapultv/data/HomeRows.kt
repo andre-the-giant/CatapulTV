@@ -101,8 +101,9 @@ private enum class PlexConnect { OK, REVOKED, UNREACHABLE }
  * Construit les rangées de l'accueil : les highlights (si des rangées sont étoilées), la rangée « Applis », puis une rangée par définition enregistrée
  * (Plex, YouTube). Plex est facultatif : sans compte connecté, ses rangées sont simplement absentes ;
  * on le connecte depuis l'accueil guidé ou Réglages > Compte Plex.
+ * [fixedRows] : rangées imposées, sans aucune connexion (tests de l'accueil).
  */
-class HomeRows(context: Context) {
+class HomeRows(context: Context, private val fixedRows: List<RowState>? = null) {
     private val context = context.applicationContext
     private val plexStore = PlexStore(this.context)
     private val rowsStore = RowsStore(this.context)
@@ -159,6 +160,7 @@ class HomeRows(context: Context) {
      * connecté (pour ne pas refaire l'accueil sous les yeux) ; Plex injoignable : carte de message, nouvel essai.
      */
     suspend fun run() {
+        if (fixedRows != null) { rows = fixedRows; return }
         while (true) {
             val token = plexStore.token ?: break
             when (connectPlex(token)) {

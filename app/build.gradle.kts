@@ -39,7 +39,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     // Tests sur l'ordinateur : les appels à Android (Log) ne font rien au lieu de planter.
-    testOptions { unitTests.isReturnDefaultValues = true }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true // tests de l'accueil (Robolectric)
+        unitTests.all { it.maxHeapSize = "4g" } // images de fond de l'accueil
+    }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -64,5 +68,10 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     // Tests sur le Mac (./gradlew testDebugUnitTest) ; org.json : le vrai, car celui d'Android est vide hors de la télé.
     testImplementation("junit:junit:4.13.2")
+    // Tests de l'accueil sur le Mac, avec un Android simulé.
+    testImplementation(composeBom)
+    testImplementation("org.robolectric:robolectric:4.16")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation("org.json:json:20250517")
 }
