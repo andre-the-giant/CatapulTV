@@ -3,6 +3,9 @@ package com.catapultv.ui
 import android.content.Context
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.isFocused
@@ -13,7 +16,9 @@ import com.catapultv.data.HomeRows
 import com.catapultv.data.MediaItem
 import com.catapultv.data.RowKind
 import com.catapultv.data.RowState
+import kotlinx.coroutines.delay
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -21,6 +26,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import kotlin.random.Random
 
 /**
  * Le vrai accueil, avec des rangées factices, piloté par les touches de la télécommande.
@@ -32,14 +38,18 @@ class HomeNavigationTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private var rowTop = 0 // place normale de la rangée sélectionnée
 
-    @Before fun openHome() {
+    @Before fun prepare() {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         rule.activity.getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
             .putBoolean("onboarding_done", true).commit() // accueil guidé déjà fait
-        val rows = HomeRows(rule.activity, listOf(row("Applis", RowKind.APPS), row("A"), row("B"), row("C", wide = true), row("D")))
         rule.mainClock.autoAdvance = false
-        rule.setContent { HomeScreen(homeRows = rows) }
+    }
+
+    private fun openHome(rows: List<RowState> = listOf(row("Applis", RowKind.APPS), row("A"), row("B"), row("C", wide = true), row("D"))) {
+        val homeRows = HomeRows(rule.activity, rows)
+        rule.setContent { HomeScreen(homeRows = homeRows) }
         pause(3000)
+        if (rows.first().row.kind == RowKind.HIGHLIGHTS) press(DOWN)
         rowTop = focused().second
         assertEquals("Applis0", focused().first)
     }
@@ -48,7 +58,52 @@ class HomeNavigationTest {
     @Test fun `haut, appuis rapides, vers une rangee defilee a droite`() = backUpFromB(gap = 650)
     @Test fun `haut, appuis tres rapides, vers une rangee defilee a droite`() = backUpFromB(gap = 150)
 
+    @Test fun `haut vers les highlights, puis toute la navigation repond encore`() {
+        openHome(listOf(row("H", RowKind.HIGHLIGHTS), row("Applis", RowKind.APPS), row("A"), row("B")))
+        repeat(3) {
+            press(UP)
+            assertEquals("Regarder", focused().first)
+            press(DOWN)
+            assertEquals("Applis0" to rowTop, focused())
+        }
+        press(DOWN); press(DOWN)
+        repeat(3) { press(UP) }
+        assertEquals("Regarder", focused().first)
+    }
+
+    /** Touches au hasard (toujours les mêmes d'une fois à l'autre), avec des rangées lentes, vides ou en erreur. */
+    @Test fun `touches au hasard, la selection reste visible et on peut toujours remonter`() {
+        val seed = mutableIntStateOf(0)
+        val rows = (0 until RANDOM_RUNS).map { randomRows(Random(it)) }
+        rule.setContent { key(seed.intValue) { HomeScreen(homeRows = remember { HomeRows(rule.activity, rows[seed.intValue]) }) } }
+        repeat(RANDOM_RUNS) { run ->
+            val random = Random(run)
+            seed.intValue = run
+            pause(8000) // l'attente des highlights au lancement (6 s au plus)
+            repeat(4) {
+                repeat(12) {
+                    val key = listOf(UP, DOWN, RIGHT, RIGHT, LEFT).random(random)
+                    val gap = listOf(50L, 120L, 300L, 700L).random(random)
+                    repeat(if (key == RIGHT) random.nextInt(1, 8) else 1) { press(key, gap) }
+                }
+                pause(2000)
+                assertTrue("partie $run : sélection sous l'écran, ${focused()}", focused().second < SCREEN_LIMIT)
+            }
+            repeat(12) { press(UP, 600) }
+            assertTrue("partie $run : impossible de remonter, ${focused()}", focused().second < TOP_BAR_LIMIT)
+        }
+    }
+
+    private fun randomRows(random: Random): List<RowState> {
+        fun delayMs() = listOf(20L, 300L, 1500L, 4000L, 9000L).random(random)
+        return listOf(row("H", RowKind.HIGHLIGHTS, delayMs = delayMs()), row("Applis", RowKind.APPS)) + List(6) { i ->
+            row("${'A' + i}", wide = random.nextBoolean(), delayMs = delayMs(),
+                count = listOf(0, 3, 30, 30).random(random), fails = random.nextInt(5) == 0)
+        }
+    }
+
     @Test fun `haut en rafale depuis la derniere rangee`() {
+        openHome()
         repeat(4) { press(DOWN); repeat(9) { press(RIGHT, 400) } }
         repeat(4) { press(UP, 50) }
         pause(2000)
@@ -56,6 +111,7 @@ class HomeNavigationTest {
     }
 
     private fun backUpFromB(gap: Long) {
+        openHome()
         press(DOWN); repeat(9) { press(RIGHT, 400) }
         press(DOWN)
         repeat(2) { press(UP, gap) }
@@ -65,8 +121,13 @@ class HomeNavigationTest {
         assertEquals(rowTop, focused().second)
     }
 
-    private fun row(name: String, kind: RowKind = RowKind.MEDIA, wide: Boolean = false) = RowState(HomeRow(name, name, "test.$name", { offset, limit ->
-        if (offset >= 30) emptyList() else (offset until offset + limit).map { MediaItem("$name-$it", "$name$it", "", "", "") }
+    private fun row(
+        name: String, kind: RowKind = RowKind.MEDIA, wide: Boolean = false,
+        count: Int = 30, delayMs: Long = 0, fails: Boolean = false,
+    ) = RowState(HomeRow(name, name, "test.$name", { offset, limit ->
+        delay(delayMs)
+        if (fails) error("source en panne")
+        (offset until minOf(count, offset + limit)).map { MediaItem("$name-$it", "$name$it", "", "", "") }
     }, kind, wide))
 
     /** Élément sélectionné : son texte et sa hauteur à l'écran. */
@@ -92,5 +153,9 @@ class HomeNavigationTest {
         const val UP = KeyEvent.KEYCODE_DPAD_UP
         const val DOWN = KeyEvent.KEYCODE_DPAD_DOWN
         const val RIGHT = KeyEvent.KEYCODE_DPAD_RIGHT
+        const val LEFT = KeyEvent.KEYCODE_DPAD_LEFT
+        const val RANDOM_RUNS = 25
+        const val SCREEN_LIMIT = 800 // pixels : au-delà, seul le haut de la rangée est visible (écran de 1080)
+        const val TOP_BAR_LIMIT = 200
     }
 }

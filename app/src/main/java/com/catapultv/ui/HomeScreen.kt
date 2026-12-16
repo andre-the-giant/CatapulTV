@@ -341,7 +341,9 @@ fun HomeScreen(
                             scope.launch {
                                 try {
                                     listState.scrollToItem(targetIndex)
-                                    rowLists[target]?.scrollToItem(0)
+                                    // « request » : n'attend rien. `scrollToItem` attendrait pour toujours dans la rangée
+                                    // des highlights, qui n'a pas de défilement, et « haut » resterait bloqué.
+                                    rowLists[target]?.requestScrollToItem(0)
                                     enterRow(target)
                                 } finally {
                                     movingUp = false
