@@ -1,32 +1,19 @@
 package com.catapultv.ui
 
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Row
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
-import com.catapultv.data.AppArtCache
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,45 +21,50 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
-import androidx.compose.foundation.Image
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.toBitmap
-import kotlinx.coroutines.withTimeoutOrNull
-import androidx.compose.animation.animateColorAsState
-import android.graphics.BlurMaskFilter
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
+import com.catapultv.data.AppArtCache
 import com.catapultv.data.MediaItem
 import com.catapultv.data.Rating
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
-/** Distance parcourue par le titre en glissant. */
-private val TitleSlide = 90.dp
-
-/** Taille maximale du titre (logo ou texte), en haut à gauche. */
+/** Taille maximale du titre (logo ou texte). */
 private val TitleMaxWidth = 460.dp
 private val TitleMaxHeight = 150.dp
+
+/** Au moins ça au-dessus et au-dessous du titre ; s'il manque de place, il rapetisse. */
+private val TitleMargin = 10.dp
+
+/** Détails en colonne étroite : des lignes courtes (une soixantaine de lettres) se lisent mieux. */
+internal val DetailsWidth = 340.dp
+private const val SUMMARY_LINES = 3
 
 /** Espace entre les détails et la rangée, dessous. */
 private val DetailsGap = 10.dp
@@ -80,26 +72,28 @@ private val DetailsGap = 10.dp
 /** Espace entre la barre du haut et la vitrine. */
 internal val HeroTopPadding = 20.dp
 
-/** Highlights : le titre est centré entre la météo et l'affiche, dont les marges avec la vitrine diffèrent. */
-private val CenteredTitleShift = (HighlightTopPadding - HeroTopPadding) / 2
+/** Highlights : le haut de l'affiche dépasse d'autant sur la vitrine ; le titre s'arrête là. */
+private val HighlightsOverlap = 18.dp
 
 /** Ombre légère : le texte reste lisible sur l'image. */
 private val Readable = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), blurRadius = 4f))
 
 /**
- * La vitrine : en haut à gauche le titre en grand (logo du titre comme dans Plex, sinon le titre écrit),
- * en bas à droite, juste au-dessus des affiches, les infos, le résumé et les acteurs.
- * [highlights] : la rangée des highlights est sélectionnée. Le titre est alors centré en hauteur entre la météo et
- * l'affiche, et les détails descendent à droite de l'affiche, alignés en bas avec elle.
+ * La vitrine, à gauche : les détails (infos, résumé, acteurs) juste au-dessus de la rangée, et le titre en grand (logo
+ * du titre comme dans Plex, sinon le titre écrit), aligné dessus et centré en hauteur dans l'espace qui reste : jusqu'à
+ * la barre du haut ([barVisible]), ou jusqu'au haut de l'écran quand elle est effacée.
+ * [highlights] : la rangée des highlights est sélectionnée. Les détails sont alors dans la rangée ([HighlightsRow]), à
+ * droite de l'affiche ; le titre s'aligne sur eux, et se centre entre la barre du haut et l'affiche.
  */
 @Composable
-fun Hero(item: MediaItem?, direction: Int, modifier: Modifier = Modifier, highlights: Boolean = false) {
-    val slide = with(LocalDensity.current) { TitleSlide.roundToPx() }
+fun Hero(item: MediaItem?, direction: Int, modifier: Modifier = Modifier, highlights: Boolean = false, barVisible: Boolean = true) {
+    val density = LocalDensity.current
     val context = LocalContext.current
     // Le titre ne change qu'une fois son logo chargé : l'ancien part tout de suite, le nouveau entre
     // (glissé + fondu) avec son logo déjà prêt. Sans logo, ou s'il tarde plus de 2 s : le titre écrit.
     var title by remember { mutableStateOf<TitleContent?>(null) }
-    LaunchedEffect(item?.id, highlights) {
+    var top by remember { mutableIntStateOf(0) } // haut de la vitrine à l'écran, en pixels
+    LaunchedEffect(item?.id, highlights, barVisible) {
         title = null
         val current = item ?: return@LaunchedEffect
         // Appli avec un logo : rien ici (son logo est en grand à la place de l'image) ; sans logo, son nom.
@@ -112,65 +106,84 @@ fun Hero(item: MediaItem?, direction: Int, modifier: Modifier = Modifier, highli
                 (result as? SuccessResult)?.image?.toBitmap()?.asImageBitmap()
             }
         }
-        title = TitleContent(current.id, current.title, logo, centered = highlights)
+        title = TitleContent(current, logo, highlights, barVisible)
     }
-    Box(modifier.fillMaxWidth()) {
+    Box(modifier.fillMaxWidth().onGloballyPositioned { top = it.positionInRoot().y.roundToInt() }) {
         // Titre : glisse depuis le côté où l'on va (droite → arrive de la droite) en apparaissant ;
         // l'ancien part un peu de l'autre côté en s'effaçant. Simple fondu quand on change de rangée.
         AnimatedContent(
             targetState = title,
-            transitionSpec = {
-                if (direction == 0) {
-                    fadeIn(tween(300)) togetherWith fadeOut(tween(200))
-                } else {
-                    (slideInHorizontally(tween(380, easing = FastOutSlowInEasing)) { direction * slide } +
-                        fadeIn(tween(380))) togetherWith
-                        (slideOutHorizontally(tween(260)) { -direction * slide / 2 } + fadeOut(tween(200)))
-                } using SizeTransform(clip = false)
-            },
+            transitionSpec = { ParallaxLayer.TITLE.transition(direction, density) },
             modifier = Modifier.align(Alignment.TopStart),
             label = "title",
         ) { current ->
-            if (current != null) Box(
-                Modifier.fillMaxHeight().offset(y = if (current.centered) CenteredTitleShift else 0.dp),
-                contentAlignment = if (current.centered) Alignment.CenterStart else Alignment.TopStart,
-            ) { HeroTitle(current) }
+            if (current != null) TitlePlace(current, heroTop = { top })
         }
 
-        // Description : apparaît ensuite, une fois le titre et l'image arrivés.
+        // Description : même mouvement, au premier plan (elle part un peu après et va plus vite).
         AnimatedContent(
-            // La position va avec l'élément : en changeant de rangée, l'ancien texte s'efface sans bouger.
-            targetState = item to if (highlights) HighlightBottom else -DetailsGap,
-            transitionSpec = {
-                // clip = false : le voile flou déborde du bloc, il ne doit pas être coupé pendant le fondu.
-                fadeIn(tween(300, delayMillis = 280)) togetherWith fadeOut(tween(150)) using SizeTransform(clip = false)
-            },
-            modifier = Modifier.align(Alignment.BottomEnd).fillMaxWidth(0.42f),
+            targetState = item.takeUnless { highlights },
+            transitionSpec = { ParallaxLayer.DETAILS.transition(direction, density) },
+            contentAlignment = Alignment.BottomStart,
+            modifier = Modifier.align(Alignment.BottomStart),
             label = "details",
-        ) { (current, drop) ->
-            // Appli : pas de détails, OK suffit.
-            if (current != null && current.appPackage == null) Box(Modifier.offset(y = drop)) { HeroDetails(current) }
+        ) { current ->
+            if (current != null && current.hasDetails) Box(Modifier.padding(bottom = DetailsGap).testTag("details")) {
+                HeroDetails(current, SUMMARY_LINES)
+            }
         }
     }
 }
 
-/** Le titre en grand : le logo s'il existe ; le texte reste affiché pendant son chargement ou s'il échoue. */
-/** Ce que montre le titre : le logo (déjà chargé) ou, à défaut, le titre écrit ; [centered] : centré en hauteur. */
-private class TitleContent(val id: String, val text: String, val logo: ImageBitmap?, val centered: Boolean)
+/** Appli : pas de détails, OK suffit. */
+private val MediaItem.hasDetails: Boolean get() = appPackage == null
+
+/** Ce que montre le titre : le logo (déjà chargé) ou, à défaut, le titre écrit ; et où il se place (voir [Hero]). */
+private class TitleContent(val item: MediaItem, val logo: ImageBitmap?, val highlights: Boolean, val barVisible: Boolean)
+
+/**
+ * Place le titre au milieu de l'espace libre au-dessus des détails. Leur hauteur change d'un élément à l'autre : on
+ * mesure ici une copie des détails de cet élément, jamais affichée, pour que le titre soit bien placé dès son entrée.
+ * [heroTop] : haut de la vitrine à l'écran, en pixels.
+ */
+@Composable
+private fun TitlePlace(title: TitleContent, heroTop: () -> Int) {
+    val ownDetails = !title.highlights && title.item.hasDetails
+    Layout(
+        content = {
+            Box(Modifier.testTag("title")) { HeroTitle(title) }
+            if (ownDetails) HeroDetails(title.item, SUMMARY_LINES)
+        },
+        modifier = Modifier.padding(start = if (title.highlights) title.item.highlightDetailsStart else 0.dp),
+    ) { measurables, constraints ->
+        val height = constraints.maxHeight
+        val from = if (title.barVisible) -HeroTopPadding.roundToPx() else -heroTop()
+        val to = when {
+            title.highlights -> height - HighlightsOverlap.roundToPx()
+            ownDetails -> height - DetailsGap.roundToPx() - measurables[1].measure(Constraints()).height
+            else -> height
+        }
+        val room = (to - from - 2 * TitleMargin.roundToPx()).coerceAtLeast(0)
+        val placeable = measurables[0].measure(
+            Constraints(maxWidth = TitleMaxWidth.roundToPx(), maxHeight = minOf(TitleMaxHeight.roundToPx(), room)),
+        )
+        layout(placeable.width, height) { placeable.place(0, (from + to - placeable.height) / 2) }
+    }
+}
 
 @Composable
 private fun HeroTitle(title: TitleContent) {
+    val text = title.item.title
     if (title.logo != null) {
         Image(
-            title.logo, contentDescription = title.text, contentScale = ContentScale.Fit,
-            alignment = if (title.centered) Alignment.CenterStart else Alignment.TopStart,
-            modifier = Modifier.width(TitleMaxWidth).height(TitleMaxHeight),
+            title.logo, contentDescription = text, contentScale = ContentScale.Fit,
+            alignment = Alignment.CenterStart, modifier = Modifier.width(TitleMaxWidth).height(TitleMaxHeight),
         )
     } else {
         Text(
             // Titres longs (vidéos YouTube) : plus petits, pour tenir sur deux lignes.
-            title.text, fontSize = if (title.text.length > 32) 32.sp else 48.sp,
-            lineHeight = if (title.text.length > 32) 38.sp else 52.sp, fontWeight = FontWeight.Bold, color = Color.White,
+            text, fontSize = if (text.length > 32) 32.sp else 48.sp,
+            lineHeight = if (text.length > 32) 38.sp else 52.sp, fontWeight = FontWeight.Bold, color = Color.White,
             maxLines = 2, overflow = TextOverflow.Ellipsis, style = Readable, modifier = Modifier.width(TitleMaxWidth),
         )
     }
@@ -187,65 +200,21 @@ private fun ratingsText(ratings: List<Rating>) = buildAnnotatedString {
     }
 }
 
-/** Infos (année, durée, genres), notes, résumé sur deux lignes, acteurs ; chaque ligne sur un voile flou très léger. */
+/** Infos (année, durée, genres), notes, résumé sur [summaryLines] lignes, acteurs. Une ligne vide ne prend pas de place. */
 @Composable
-private fun HeroDetails(item: MediaItem) {
-    val tint by animateColorAsState(LocalBackdrop.current?.tint ?: Color.Black, tween(400), label = "veil")
-    // Couleur du fond assombrie, pour que le texte blanc ressorte mieux.
-    val veil = { Color(tint.red * VeilDim, tint.green * VeilDim, tint.blue * VeilDim, VeilAlpha) }
-    Column {
-        VeiledText(AnnotatedString(item.meta), veil, fontSize = 12.sp, color = TextSecondary)
-        if (item.ratings.isNotEmpty()) {
-            Spacer(Modifier.height(4.dp))
-            VeiledText(ratingsText(item.ratings), veil, fontSize = 12.sp, color = Color.White)
-        }
-        Spacer(Modifier.height(6.dp))
-        VeiledText(AnnotatedString(item.summary), veil, fontSize = 13.sp, color = Color.White, lineHeight = 18.sp, maxLines = 2)
-        Spacer(Modifier.height(4.dp))
-        VeiledText(AnnotatedString(item.credits), veil, fontSize = 11.sp, color = TextSecondary)
+internal fun HeroDetails(item: MediaItem, summaryLines: Int) {
+    Column(Modifier.widthIn(max = DetailsWidth), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (item.meta.isNotBlank()) DetailText(AnnotatedString(item.meta), 12.sp, TextSecondary)
+        if (item.ratings.isNotEmpty()) DetailText(ratingsText(item.ratings), 12.sp, Color.White)
+        if (item.summary.isNotBlank()) DetailText(AnnotatedString(item.summary), 13.sp, Color.White, lineHeight = 18.sp, maxLines = summaryLines)
+        if (item.credits.isNotBlank()) DetailText(AnnotatedString(item.credits), 11.sp, TextSecondary)
     }
 }
-
-private const val VeilAlpha = 0.6f
-private const val VeilDim = 0.6f
 
 @Composable
-private fun VeiledText(
-    text: AnnotatedString, veil: () -> Color, fontSize: TextUnit, color: Color,
-    lineHeight: TextUnit = TextUnit.Unspecified, maxLines: Int = 1,
-) {
-    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    Text(
-        text, fontSize = fontSize, color = color, lineHeight = lineHeight, maxLines = maxLines,
-        overflow = TextOverflow.Ellipsis, style = Readable, onTextLayout = { layout = it },
-        modifier = Modifier.textVeil({ layout }, veil),
-    )
-}
-
-/**
- * Voile derrière le texte seulement : la forme des lignes écrites (largeur réelle de chaque ligne),
- * floutée pour qu'il n'y ait aucun bord net. Un seul tracé par texte (les lignes sont réunies,
- * pas de superposition plus sombre), sans calque hors écran.
- */
-private fun Modifier.textVeil(layout: () -> TextLayoutResult?, veil: () -> Color) = drawWithCache {
-    val shape = android.graphics.Path()
-    val padX = 6.dp.toPx()
-    val padY = 1.dp.toPx()
-    layout()?.let { l ->
-        for (i in 0 until l.lineCount) {
-            val left = l.getLineLeft(i)
-            val right = l.getLineRight(i)
-            if (right - left < 1f) continue
-            val line = android.graphics.Path()
-            line.addRect(left - padX, l.getLineTop(i) - padY, right + padX, l.getLineBottom(i) + padY, android.graphics.Path.Direction.CW)
-            shape.op(line, android.graphics.Path.Op.UNION)
-        }
-    }
-    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        maskFilter = BlurMaskFilter(12.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
-    }
-    onDrawBehind {
-        paint.color = veil().toArgb()
-        drawIntoCanvas { it.nativeCanvas.drawPath(shape, paint) }
-    }
-}
+private fun DetailText(
+    text: AnnotatedString, fontSize: TextUnit, color: Color, lineHeight: TextUnit = TextUnit.Unspecified, maxLines: Int = 1,
+) = Text(
+    text, fontSize = fontSize, color = color, lineHeight = lineHeight, maxLines = maxLines,
+    overflow = TextOverflow.Ellipsis, style = Readable,
+)

@@ -99,69 +99,65 @@ fun TopBar(
     }
 }
 
-/** Météo de la barre du haut : sélectionnable (contour clair), OK ouvre la page Météo. */
+/** Météo de la barre du haut, avec le nom de la ville : sélectionnable (contour clair), OK ouvre la page Météo (qui cite la source). */
 @Composable
 private fun WeatherPanel(weather: Weather?, focusable: Boolean, onClick: () -> Unit) {
-    Column {
-        Surface(
-            onClick = onClick,
-            modifier = Modifier.focusProperties { canFocus = focusable && weather != null },
-            shape = ClickableSurfaceDefaults.shape(PillShape),
-            colors = ClickableSurfaceDefaults.colors(
-                containerColor = PillColor, focusedContainerColor = Color.Black.copy(alpha = 0.7f),
-                pressedContainerColor = Color.Black.copy(alpha = 0.7f),
-            ),
-            border = ClickableSurfaceDefaults.border(
-                focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = PillShape),
-            ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
-        ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            if (weather == null) {
-                Text("Météo…", fontSize = 16.sp, color = TextSecondary)
-                return@Row
-            }
-            // Alerte en cours (neige, tempête…) : petit carré rouge avec « ! ».
-            if (weather.alerts.isNotEmpty()) {
-                AlertMark()
-                Spacer(Modifier.width(8.dp))
-            }
-            // Maintenant : grande icône, température, condition en petit dessous.
-            val now = weather.now
-            WeatherIcon(now.icon, Color.White, 30.dp)
-            Spacer(Modifier.width(8.dp))
-            Column {
-                Text(now.temperature.degrees(), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                if (now.condition.isNotBlank()) {
-                    Text(
-                        now.condition, fontSize = 12.sp, color = TextSecondary,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 130.dp),
-                    )
-                }
-            }
-            // 5 jours : une mini-colonne par jour.
-            for (day in weather.days) {
-                Spacer(Modifier.width(14.dp))
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(day.name, fontSize = 12.sp, color = TextSecondary)
-                    WeatherIcon(day.icon, Color.White, 20.dp)
-                    Row {
-                        Text(day.high.degrees(), fontSize = 12.sp, color = Color.White)
-                        Text(" ${day.low.degrees()}", fontSize = 12.sp, color = TextSecondary)
-                    }
-                }
-            }
-          }
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.focusProperties { canFocus = focusable && weather != null },
+        shape = ClickableSurfaceDefaults.shape(PillShape),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = PillColor, focusedContainerColor = Color.Black.copy(alpha = 0.7f),
+            pressedContainerColor = Color.Black.copy(alpha = 0.7f),
+        ),
+        border = ClickableSurfaceDefaults.border(
+            focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = PillShape),
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
+    ) {
+      Row(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        if (weather == null) {
+            Text("Météo…", fontSize = 16.sp, color = TextSecondary)
+            return@Row
         }
-        Spacer(Modifier.height(3.dp))
-        Text(
-            "Données Environnement Canada - ${weather?.city ?: "…"}",
-            fontSize = 10.sp, color = TextSecondary.copy(alpha = 0.6f),
-            modifier = Modifier.padding(start = 16.dp),
-        )
+        // Alerte en cours (neige, tempête…) : petit carré rouge avec « ! ».
+        if (weather.alerts.isNotEmpty()) {
+            AlertMark()
+            Spacer(Modifier.width(8.dp))
+        }
+        // Maintenant : grande icône ; ville, température et condition, l'une sous l'autre.
+        val now = weather.now
+        WeatherIcon(now.icon, Color.White, 30.dp)
+        Spacer(Modifier.width(8.dp))
+        Column {
+            Text(
+                weather.city, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 130.dp),
+            )
+            Text(now.temperature.degrees(), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            if (now.condition.isNotBlank()) {
+                Text(
+                    now.condition, fontSize = 12.sp, color = TextSecondary,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 130.dp),
+                )
+            }
+        }
+        // 5 jours : une mini-colonne par jour.
+        for (day in weather.days) {
+            Spacer(Modifier.width(14.dp))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(day.name, fontSize = 12.sp, color = TextSecondary)
+                WeatherIcon(day.icon, Color.White, 20.dp)
+                Row {
+                    Text(day.high.degrees(), fontSize = 12.sp, color = Color.White)
+                    Text(" ${day.low.degrees()}", fontSize = 12.sp, color = TextSecondary)
+                }
+            }
+        }
+      }
     }
 }
 

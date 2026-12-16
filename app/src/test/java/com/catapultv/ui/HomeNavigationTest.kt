@@ -8,11 +8,16 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.catapultv.data.HomeRow
 import com.catapultv.data.HomeRows
+import com.catapultv.data.ItemOrigin
 import com.catapultv.data.MediaItem
 import com.catapultv.data.RowKind
 import com.catapultv.data.RowState
@@ -69,6 +74,55 @@ class HomeNavigationTest {
         press(DOWN); press(DOWN)
         repeat(3) { press(UP) }
         assertEquals("Regarder", focused().first)
+    }
+
+    @Test fun `highlights, affiche a gauche, details et titre alignes, bouton a droite, reperes au centre`() {
+        val poster = MediaItem("p", "Affiche", "2006 · 1 h 49", "Un résumé assez long ".repeat(12), "Acteurs")
+        val items = listOf(poster, poster.copy(id = "v", title = "Vidéo", origin = ItemOrigin("test", wide = true)))
+        val highlights = RowState(HomeRow("H", "H", "test.H", { offset, _ -> items.drop(offset) }, RowKind.HIGHLIGHTS))
+        val screen = 960.dp
+        openHome(listOf(highlights, row("Applis", RowKind.APPS), row("A")))
+        val appsTop = rule.onNode(isFocused()).getUnclippedBoundsInRoot().top // rangée « Applis » sélectionnée
+        press(UP)
+        listOf("Affiche", "Vidéo").forEach { title -> // l'affiche, puis la miniature
+            val image = rule.onNodeWithTag("highlight-poster").getUnclippedBoundsInRoot()
+            val details = rule.onNodeWithTag("highlight-details").getUnclippedBoundsInRoot()
+            val dots = rule.onNodeWithTag("highlight-dots").getUnclippedBoundsInRoot()
+            val button = rule.onNode(isFocused()).getUnclippedBoundsInRoot()
+            val app = rule.onNodeWithText("Applis0").getUnclippedBoundsInRoot()
+            rule.onNodeWithText(title).assertExists()
+            val heroTitle = rule.onNodeWithTag("title").getUnclippedBoundsInRoot()
+            assertEquals("affiche tout à gauche", Safe.horizontal.value, image.left.value, 1f)
+            assertEquals("titre aligné sur les détails", details.left.value, heroTitle.left.value, 1f)
+            assertEquals("repères centrés", 480f, ((dots.left + dots.right) / 2).value, 1f)
+            assertEquals("affiche et détails alignés en bas", image.bottom.value, details.bottom.value, 1f)
+            assertTrue("détails collés à l'affiche", (details.left - image.right).value in 15f..25f)
+            assertTrue("lignes courtes", details.right - details.left <= DetailsWidth + 1.dp)
+            assertTrue("bouton à droite des détails", button.left > details.right)
+            assertEquals("bouton tout à droite", (screen - Safe.horizontal).value, button.right.value, 1f)
+            assertTrue("repères entre l'affiche et les applis", dots.top > image.bottom && dots.bottom < app.top)
+            assertTrue("seul le haut des applis est visible", app.top < 520.dp && app.bottom > 540.dp)
+            press(RIGHT)
+        }
+        press(DOWN)
+        assertEquals(appsTop, rule.onNode(isFocused()).getUnclippedBoundsInRoot().top)
+    }
+
+    @Test fun `autres rangees, titre et details a gauche, titre au milieu de l'espace au-dessus`() {
+        val long = MediaItem("a", "Film", "2006 · 1 h 49", "Un résumé assez long ".repeat(12), "Acteurs")
+        val films = listOf(long, long.copy(id = "b", summary = "Court.")) // détails plus ou moins hauts
+        val row = RowState(HomeRow("A", "A", "test.A", { offset, _ -> films.drop(offset) }))
+        openHome(listOf(row("Applis", RowKind.APPS), row))
+        press(DOWN); press(LEFT); press(RIGHT)
+        films.forEach {
+            val title = rule.onNodeWithTag("title").getUnclippedBoundsInRoot()
+            val details = rule.onNodeWithTag("details").getUnclippedBoundsInRoot()
+            assertEquals(Safe.horizontal.value, details.left.value, 1f)
+            assertEquals(Safe.horizontal.value, title.left.value, 1f)
+            assertTrue("lignes courtes", details.right - details.left <= DetailsWidth + 1.dp)
+            assertEquals("autant au-dessus qu'au-dessous", title.top.value, (details.top - title.bottom).value, 1f)
+            press(RIGHT)
+        }
     }
 
     /** Touches au hasard (toujours les mêmes d'une fois à l'autre), avec des rangées lentes, vides ou en erreur. */
@@ -155,7 +209,7 @@ class HomeNavigationTest {
         const val RIGHT = KeyEvent.KEYCODE_DPAD_RIGHT
         const val LEFT = KeyEvent.KEYCODE_DPAD_LEFT
         const val RANDOM_RUNS = 25
-        const val SCREEN_LIMIT = 800 // pixels : au-delà, seul le haut de la rangée est visible (écran de 1080)
+        const val SCREEN_LIMIT = 880 // pixels : au-delà, seul le haut de la rangée est visible (écran de 1080)
         const val TOP_BAR_LIMIT = 200
     }
 }

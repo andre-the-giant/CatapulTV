@@ -42,6 +42,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.palette.graphics.Palette
 import coil3.SingletonImageLoader
@@ -50,6 +51,7 @@ import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
 import com.catapultv.data.MediaItem
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -58,12 +60,15 @@ import kotlinx.coroutines.withContext
 
 private val Base = Color(0xFF070709)
 
-/** Glissement de l'image du film à son arrivée, en part de la largeur de l'écran. */
-private const val ART_SLIDE = 0.06f
-
 /** Taille du fond préparé : celle de l'écran de la télé (1080p). */
 private const val BAKED_W = 1920
 private const val BAKED_H = 1080
+
+/** Largeur de l'écran d'une télé, toujours 960 dp. */
+private val ScreenWidth = 960.dp
+
+/** Un fond prêt à afficher : dégradé, et image du film. */
+private class Baked(val bg: Bitmap, val art: Bitmap?)
 
 /**
  * Le fond affiché, en deux couches préparées d'avance :
@@ -89,19 +94,18 @@ class BackdropState {
     var size by mutableStateOf(Size.Zero) // taille du fond à l'écran, en pixels
         internal set
 
-    /** Couleur du bas du fond (là où est la description), pour le voile derrière le texte. */
-    var tint by mutableStateOf(Color(0xFF15151C))
-        private set
-
     /** On quitte l'élément : son image glisse vers l'arrière et s'efface tout de suite, sans attendre la suivante. */
     internal suspend fun leave(direction: Int) {
-        val art = currentArt ?: return
-        leavingFrom = artIn.value
-        leavingArt = art
-        leavingDir = direction
-        currentArt = null
-        artOut.snapTo(0f)
-        artOut.animateTo(1f, tween(300))
+        currentArt?.let { art ->
+            leavingFrom = artIn.value
+            leavingArt = art
+            leavingDir = direction
+            currentArt = null
+            artOut.snapTo(0f)
+        }
+        // Rien de neuf à faire partir, mais une sortie interrompue (défilement rapide) : on la termine.
+        if (leavingArt == null) return
+        artOut.animateTo(1f, tween(ParallaxLayer.BACKDROP.exitMs))
         leavingArt = null
     }
 
@@ -113,9 +117,11 @@ class BackdropState {
 
     internal fun edgeCopy(bitmap: Bitmap): Bitmap = edgeCopies[bitmap] ?: bitmap
 
-    private suspend fun prepareEdges(vararg bitmaps: Bitmap?) {
+    internal suspend fun prepareEdges(vararg bitmaps: Bitmap?) {
+        val missing = bitmaps.filterNotNull().filter { it !in edgeCopies }
+        if (missing.isEmpty()) return
         val copies = withContext(Dispatchers.Default) {
-            bitmaps.filterNotNull().map { b ->
+            missing.map { b ->
                 val soft = if (b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false) else b
                 b to Bitmap.createScaledBitmap(soft, b.width / 4, b.height / 4, true)
             }
@@ -124,29 +130,28 @@ class BackdropState {
     }
 
     /** Le nouvel élément est prêt : son fond apparaît en fondu, son image glisse depuis le côté où l'on va. */
-    internal suspend fun show(bg: Bitmap, art: Bitmap?, tint: Color, direction: Int) = coroutineScope {
+    internal suspend fun show(bg: Bitmap, art: Bitmap?, direction: Int) = coroutineScope {
         prepareEdges(bg, art)
-        this@BackdropState.tint = tint
         previousBg = currentBg
         currentBg = bg
         currentArt = art
         arrivingDir = direction
         bgIn.snapTo(0f)
         artIn.snapTo(0f)
-        launch { artIn.animateTo(1f, tween(550, easing = FastOutSlowInEasing)) }
+        launch { artIn.animateTo(1f, tween(ParallaxLayer.BACKDROP.enterMs, easing = FastOutSlowInEasing)) }
         bgIn.animateTo(1f, tween(550))
         previousBg = null
     }
 
     /** Couches à dessiner, dans l'ordre, avec leur opacité et leur décalage horizontal (en pixels). */
     internal fun layers(): List<Layer> {
-        val slide = size.width * ART_SLIDE
+        val slide = size.width * (ParallaxLayer.BACKDROP.distance / ScreenWidth)
         val inP = artIn.value
         val outP = artOut.value
         return listOfNotNull(
             previousBg?.let { Layer(it, 1f, 0f, art = false) },
             currentBg?.let { Layer(it, bgIn.value, 0f, art = false) },
-            leavingArt?.let { Layer(it, leavingFrom * (1f - outP), -leavingDir * slide * 0.5f * outP, art = true) },
+            leavingArt?.let { Layer(it, leavingFrom * (1f - outP), -leavingDir * slide * PARALLAX_EXIT * outP, art = true) },
             currentArt?.let { Layer(it, inP, arrivingDir * slide * (1f - inP), art = true) },
         ).filter { it.alpha > 0f }
     }
@@ -168,45 +173,27 @@ fun rememberBackdropState() = remember { BackdropState() }
  * Le fond de l'accueil : dégradé aux couleurs de l'image de l'élément sélectionné, et l'image elle-même
  * réduite aux 2/3, calée en haut à droite, fondue vers la gauche et vers le bas.
  * Tout est préparé une fois par élément (hors affichage) : à l'écran, il ne reste qu'une ou deux images à dessiner.
+ * [next] : l'élément qui suivra sans doute (highlights). Son fond est préparé d'avance, pour entrer en même temps que
+ * les autres plans : sans ça il arriverait après eux, et l'effet de parallaxe serait perdu. Un seul, pour la mémoire.
  */
 @Composable
-fun Backdrop(item: MediaItem?, state: BackdropState, direction: Int, modifier: Modifier = Modifier) {
+fun Backdrop(item: MediaItem?, state: BackdropState, direction: Int, modifier: Modifier = Modifier, next: MediaItem? = null) {
     val context = LocalContext.current
+    val ahead = remember { arrayOfNulls<Pair<String, Baked>>(1) } // (id, fond) préparé d'avance
 
     LaunchedEffect(item?.id) {
-        launch { state.leave(direction) } // l'ancienne image part tout de suite
-        if (item != null) delay(150) // défilement rapide : on ne prépare que l'élément où l'on s'arrête
-        val source = item?.backdropUrl?.let {
-            // Image en mémoire logicielle (allowHardware false) pour pouvoir en lire les pixels.
-            val request = ImageRequest.Builder(context).data(it).allowHardware(false).build()
-            (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
-        }
-        // Rien de sélectionné (démarrage) ou pas d'image (applis, messages, image introuvable) : la mire.
-        if (source == null) {
-            val color = item?.color ?: DefaultTint
-            val baked = withContext(Dispatchers.Default) {
-                // Appli : son logo en grand, en blanc, à la place de la mire, sur le fond aux couleurs de sa marque.
-                val app = item?.appPackage
-                val art = if (app != null) AppArtCache.bigLogo(context, app)?.let { it.copy(Bitmap.Config.HARDWARE, false) ?: it }
-                else fadeEdges(defaultArt(context))
-                Triple(bakeBackground(color.dim(0.7f), color.dim(0.3f)), art, color.dim(0.3f))
-            }
-            MenuBackdrop.remember(baked.first, baked.second)
-            state.show(baked.first, baked.second, baked.third, direction)
-            return@LaunchedEffect
-        }
-        val baked = withContext(Dispatchers.Default) {
-            val palette = Palette.from(source).maximumColorCount(16).generate()
-            val dominant = palette.getDominantColor(0xFF15151C.toInt())
-            val vivid = Color(palette.getDarkVibrantColor(palette.getVibrantColor(dominant)))
-            val muted = Color(palette.getDarkMutedColor(palette.getMutedColor(dominant)))
-            // Assombries pour que le texte blanc reste lisible.
-            val top = vivid.dim(0.8f)
-            val bottom = muted.dim(0.45f)
-            Triple(bakeBackground(top, bottom), fadeEdges(source), bottom)
-        }
-        MenuBackdrop.remember(baked.first, baked.second)
-        state.show(baked.first, baked.second, baked.third, direction)
+        // L'ancienne image part tout de suite (UNDISPATCHED : avant que la nouvelle, peut-être déjà prête, n'arrive).
+        launch(start = CoroutineStart.UNDISPATCHED) { state.leave(direction) }
+        val ready = ahead[0]?.takeIf { it.first == item?.id }?.second
+        ahead[0] = null
+        if (item != null && ready == null) delay(150) // défilement rapide : on ne prépare que l'élément où l'on s'arrête
+        val baked = ready ?: bake(context, item)
+        MenuBackdrop.remember(baked.bg, baked.art)
+        state.show(baked.bg, baked.art, direction)
+        if (next == null || next.id == item?.id) return@LaunchedEffect
+        val nextBaked = bake(context, next) // une fois les animations finies
+        state.prepareEdges(nextBaked.bg, nextBaked.art)
+        ahead[0] = next.id to nextBaked
     }
 
     Spacer(
@@ -227,6 +214,32 @@ fun Backdrop(item: MediaItem?, state: BackdropState, direction: Int, modifier: M
                 }
             }
     )
+}
+
+/** Prépare le fond de [item], hors affichage. */
+private suspend fun bake(context: android.content.Context, item: MediaItem?): Baked {
+    val source = item?.backdropUrl?.let {
+        // Image en mémoire logicielle (allowHardware false) pour pouvoir en lire les pixels.
+        val request = ImageRequest.Builder(context).data(it).allowHardware(false).build()
+        (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
+    }
+    return withContext(Dispatchers.Default) {
+        // Rien de sélectionné (démarrage) ou pas d'image (applis, messages, image introuvable) : la mire.
+        if (source == null) {
+            val color = item?.color ?: DefaultTint
+            // Appli : son logo en grand, en blanc, à la place de la mire, sur le fond aux couleurs de sa marque.
+            val app = item?.appPackage
+            val art = if (app != null) AppArtCache.bigLogo(context, app)?.let { it.copy(Bitmap.Config.HARDWARE, false) ?: it }
+            else fadeEdges(defaultArt(context))
+            return@withContext Baked(bakeBackground(color.dim(0.7f), color.dim(0.3f)), art)
+        }
+        val palette = Palette.from(source).maximumColorCount(16).generate()
+        val dominant = palette.getDominantColor(0xFF15151C.toInt())
+        val vivid = Color(palette.getDarkVibrantColor(palette.getVibrantColor(dominant)))
+        val muted = Color(palette.getDarkMutedColor(palette.getMutedColor(dominant)))
+        // Assombries pour que le texte blanc reste lisible.
+        Baked(bakeBackground(vivid.dim(0.8f), muted.dim(0.45f)), fadeEdges(source))
+    }
 }
 
 /** Teinte du fond quand rien n'est sélectionné (démarrage). */
@@ -276,6 +289,33 @@ fun DrawScope.drawBackdropEdges(state: BackdropState, origin: Offset, fade: Floa
                     background, LinearGradient(w - fade, 0f, w, 0f, 0, opaque, Shader.TileMode.CLAMP), PorterDuff.Mode.DST_IN,
                 )
                 canvas.nativeCanvas.drawRect(w - fade, 0f, w, h, edgePaint)
+            }
+        }
+    }
+}
+
+/**
+ * Bas de l'écran en dégradé, sans calque : comme [drawBackdropEdges], on redessine le fond par-dessus les [fade] derniers
+ * pixels, de transparent à opaque tout en bas. La zone où l'on dessine touche le bas de l'écran. L'image du film, en
+ * haut, n'y descend pas : seul le dégradé de fond compte. [strength] : 0 = rien, 1 = fondu complet.
+ */
+fun DrawScope.drawBackdropBottom(state: BackdropState, fade: Float, strength: Float) {
+    if (state.size == Size.Zero || fade <= 0f) return
+    val w = size.width
+    val h = size.height
+    drawIntoCanvas { canvas ->
+        with(state) {
+            layers().filterNot { it.art }.forEach { layer ->
+                val r = layer.rect()
+                val bitmap = state.edgeCopy(layer.bitmap)
+                edgeMatrix.setScale(r.width / bitmap.width, r.height / bitmap.height)
+                edgeMatrix.postTranslate(0f, h - r.height)
+                val background = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(edgeMatrix) }
+                edgePaint.alpha = (layer.alpha * strength * 255).toInt()
+                edgePaint.shader = ComposeShader(
+                    background, LinearGradient(0f, h - fade, 0f, h, 0, 0xFF000000.toInt(), Shader.TileMode.CLAMP), PorterDuff.Mode.DST_IN,
+                )
+                canvas.nativeCanvas.drawRect(0f, h - fade, w, h, edgePaint)
             }
         }
     }

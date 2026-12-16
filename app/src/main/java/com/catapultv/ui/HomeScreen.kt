@@ -61,6 +61,11 @@ import com.catapultv.data.MediaItem
 import com.catapultv.data.OnboardingState
 import com.catapultv.data.RowKind
 import com.catapultv.data.RowState
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -73,11 +78,17 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Hauteur d'une rangée (affiches + marges), pour que la dernière puisse se caler en haut. */
 private val RowHeight = 190.dp
 
-/**
- * Zone des rangées, en bas de l'écran : une rangée complète + juste le haut de la suivante. Hauteur exacte des
- * highlights et de la rangée « Applis » ensemble : sous les icônes, il reste 12 dp, comme au-dessus de la météo.
- */
+/** Zone des rangées, en bas de l'écran : une rangée complète + juste le haut de la suivante. */
 private val RowsAreaHeight = RowHeight + 36.dp
+
+/** Sous les highlights, on ne voit que le haut de la rangée suivante, fondu dans le fond. */
+private val HighlightsPeek = 42.dp
+
+/** Ce que les highlights, plus hauts qu'une rangée, prennent sur la vitrine : la colonne monte d'autant. */
+private val HighlightsLift = HighlightsRowHeight + HighlightsPeek - RowsAreaHeight
+
+/** Hauteur de la colonne des rangées : descendue (autres rangées), son bas dépasse simplement de l'écran. */
+private val RowsListHeight = RowsAreaHeight + HighlightsLift
 
 private const val SYNC_EVERY_MS = 5 * 60_000L
 
@@ -294,7 +305,11 @@ fun HomeScreen(
     Box(Modifier.fillMaxSize().background(Color.Black)) {
       CompositionLocalProvider(LocalBackdrop provides backdrop) {
         // 1. Fond préparé d'avance : dégradé aux couleurs de l'image, image réduite en haut à droite, bas assombri.
-        Backdrop(focusedItem, backdrop, direction)
+        val onHighlights = visibleRows.getOrNull(focusedRow)?.row?.kind == RowKind.HIGHLIGHTS
+        // Highlights : le suivant est connu (le diaporama, ou le même sens que le dernier appui).
+        val next = visibleRows.getOrNull(focusedRow)?.items.takeIf { onHighlights && !it.isNullOrEmpty() }
+            ?.let { it[(lastFocus.second + if (direction < 0) -1 else 1).mod(it.size)] }
+        Backdrop(focusedItem, backdrop, direction, next = next)
 
         // 2. Contenu (barre du haut remontée : demi-marge).
         Column(Modifier.fillMaxSize().padding(top = Safe.vertical / 2)) {
@@ -303,23 +318,33 @@ fun HomeScreen(
                 onSettings = { settingsEntry = 0; settings = SettingsPage.MAIN },
                 onWeather = { settings = SettingsPage.WEATHER },
             )
-            val onHighlights = visibleRows.getOrNull(focusedRow)?.row?.kind == RowKind.HIGHLIGHTS
             Hero(
                 item = focusedItem,
                 direction = direction,
                 modifier = Modifier.padding(horizontal = Safe.horizontal).padding(top = HeroTopPadding).weight(1f),
                 highlights = onHighlights,
+                barVisible = focusedRow == 0,
             )
+            // Lu seulement au placement : la montée ne recompose et ne remesure rien.
+            val lift = animateFloatAsState(if (onHighlights) 1f else 0f, tween(300), label = "lift")
             CompositionLocalProvider(LocalBringIntoViewSpec provides NoAutoScroll) {
+              Box(
+                  Modifier.fillMaxWidth().height(RowsAreaHeight).drawWithContent {
+                      drawContent()
+                      if (lift.value > 0f) drawBackdropBottom(backdrop, HighlightsPeek.toPx(), lift.value)
+                  }
+              ) {
                 LazyColumn(
                     state = listState,
                     userScrollEnabled = false,
                     // Marge en bas pour que la dernière rangée, même moins haute qu'une rangée d'affiches (YouTube,
                     // applis), puisse se caler en haut. Sans risque : le défilement est toujours commandé.
-                    contentPadding = PaddingValues(bottom = RowsAreaHeight),
+                    contentPadding = PaddingValues(bottom = RowsListHeight),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(RowsAreaHeight)
+                        .wrapContentHeight(Alignment.Top, unbounded = true)
+                        .offset { IntOffset(0, (-HighlightsLift.toPx() * lift.value).roundToInt()) }
+                        .height(RowsListHeight)
                         // Les rangées coupées en bas s'effacent en dégradé.
                         // « Haut » : la rangée du dessus est hors écran (donc pas encore créée) et la télé
                         // ne la trouve pas toute seule. On remonte la liste puis on lui donne le focus.
@@ -357,8 +382,8 @@ fun HomeScreen(
                         val dimmed = Modifier.graphicsLayer {
                             alpha = when {
                                 index == focusedRow -> 1f
-                                // Sous les highlights, la rangée « Applis » est visible en entier : à peine atténuée.
-                                state.row.kind == RowKind.APPS && index == focusedRow + 1 -> 0.8f
+                                // Sous les highlights, la rangée suivante se fond déjà dans le bas de l'écran.
+                                onHighlights && index == focusedRow + 1 -> 0.8f
                                 else -> 0.35f
                             }
                             compositingStrategy = CompositingStrategy.ModulateAlpha
@@ -391,6 +416,7 @@ fun HomeScreen(
                         )
                     }
                 }
+              }
             }
         }
       }
