@@ -37,7 +37,7 @@ CatapulTV remplace l'accueil Google TV par une page que tu composes toi-même. C
 | **Applis** | Les applis de ton choix, dans ton ordre, toujours sur la première rangée. |
 | **Météo** | Conditions, prévisions et alertes d'Environnement Canada pour 844 villes, avec une page détaillée. |
 | **Touche Home** | Un appui court ouvre CatapulTV, un appui long ouvre le panneau rapide de Google TV. CatapulTV peut aussi s'ouvrir à l'allumage de la télé. |
-| **Accueil guidé** | Au premier lancement, une étape par écran. Plex, YouTube et la météo sont facultatifs. |
+| **Accueil guidé** | Au premier lancement, une étape par écran. Si l'appli Plex ou YouTube manque, il propose de l'installer avant de connecter le compte. Plex, YouTube et la météo sont facultatifs. |
 | **Sauvegarde et synchro** | Retrouve tes réglages après une réinstallation ou partage-les entre tes télés, par ton propre Google Drive. |
 
 ## Architecture

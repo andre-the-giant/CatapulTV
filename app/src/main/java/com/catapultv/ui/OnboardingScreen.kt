@@ -61,6 +61,10 @@ import com.catapultv.data.City
 import com.catapultv.data.CityStore
 import com.catapultv.data.HomeRows
 import com.catapultv.data.OnboardingState
+import com.catapultv.data.PLEX_PACKAGE
+import com.catapultv.data.YOUTUBE_PACKAGE
+import com.catapultv.data.appInstalled
+import com.catapultv.data.openStore
 import com.catapultv.data.sync.SettingsSync
 import com.catapultv.data.sync.SyncStatus
 import com.catapultv.data.OnboardingStep
@@ -97,6 +101,14 @@ fun OnboardingScreen(
         OnboardingStep.PRIVACY -> PrivacyStep(state)
         OnboardingStep.BACKUP -> BackupStep(state, homeRows, sync, launch)
         OnboardingStep.CITY -> if (state.confirmingCity) CityConfirmStep(state, cityStore) else CityStep(state, cityStore)
+        OnboardingStep.PLEX -> AppFirst(
+            state, "Plex", PLEX_PACKAGE,
+            "L'appli Plex n'est pas sur cette télé. C'est elle qui lit tes films et séries quand tu en choisis un sur l'accueil.",
+        ) { PlexStep(state, homeRows, launch) }
+        OnboardingStep.YOUTUBE -> if (!homeRows.youtube.configured) YouTubeStep(state, homeRows, launch) else AppFirst(
+            state, "YouTube", YOUTUBE_PACKAGE,
+            "L'appli YouTube n'est pas sur cette télé. C'est elle qui lit les vidéos quand tu en choisis une sur l'accueil.",
+        ) { YouTubeStep(state, homeRows, launch) }
         OnboardingStep.APPS -> StepFrame(
             state, "Applis de l'accueil",
             listOf(
@@ -107,58 +119,99 @@ fun OnboardingScreen(
                 "Choisir les applis" to { launch { homeRows.editApps(); state.next() } },
             ),
         )
-        OnboardingStep.PLEX -> if (homeRows.plexConnected) StepFrame(
-            state, "Plex",
-            listOf("Ton compte Plex est connecté.", "Tu peux choisir les rangées Plex à afficher sur l'accueil."),
+        OnboardingStep.END -> EndStep(state)
+    }
+}
+
+/**
+ * L'appli d'abord, le compte ensuite : tant que l'appli [name] manque, on propose de l'installer. Dès qu'elle est là
+ * (ou si l'on continue sans elle), [account] s'affiche.
+ */
+@Composable
+private fun AppFirst(
+    state: OnboardingState, name: String, packageName: String, why: String, account: @Composable () -> Unit,
+) {
+    val context = LocalContext.current
+    // Revérifié chaque seconde : l'installation se fait dans le Play Store.
+    val installed by produceState(appInstalled(context, packageName)) {
+        while (true) {
+            value = appInstalled(context, packageName)
+            delay(1_000)
+        }
+    }
+    LaunchedEffect(installed) { if (installed) state.withoutApp = false }
+    if (installed || state.withoutApp) { account(); return }
+    var noStore by remember { mutableStateOf(false) }
+    StepFrame(
+        state, "Installe d'abord $name",
+        listOf(why, "Le Play Store va s'ouvrir sur sa fiche : choisis Installer, puis reviens ici avec Retour. Ensuite, on jumellera ton compte."),
+        buttons = listOf(
+            "Installer $name" to { noStore = !openStore(context, packageName) },
+            "Continuer sans l'installer" to { state.withoutApp = true },
+        ),
+        note = if (noStore) "Le Play Store ne s'ouvre pas sur cette télé. Installe $name autrement, ou continue sans."
+        else "Dès que $name est installé, cet écran passe à la suite tout seul.",
+    )
+}
+
+/** Compte Plex : jumelage, puis choix des rangées. */
+@Composable
+private fun PlexStep(state: OnboardingState, homeRows: HomeRows, launch: (suspend () -> Unit) -> Unit) {
+    if (homeRows.plexConnected) StepFrame(
+        state, "Plex",
+        listOf("Ton compte Plex est connecté.", "Tu peux choisir les rangées Plex à afficher sur l'accueil."),
+        buttons = listOf(
+            "Choisir les rangées" to { launch { homeRows.editRows(); state.next() } },
+            "Continuer" to state::next,
+        ),
+    ) else StepFrame(
+        state, "Plex",
+        listOf(
+            "Jumelle ton compte Plex pour voir sur l'accueil tes films et séries, et ceux des serveurs partagés avec toi.",
+            "Un code va s'afficher : saisis-le sur plex.tv/link avec ton téléphone. Ensuite, tu choisiras les rangées.",
+        ),
+        buttons = listOf(
+            "Jumeler mon compte Plex" to { launch { homeRows.loginPlex(); state.next() } },
+            "Passer" to state::next,
+        ),
+        note = "Tu pourras le faire plus tard dans Réglages > Compte Plex.",
+    )
+}
+
+/** Compte Google pour YouTube : jumelage, puis choix des rangées. */
+@Composable
+private fun YouTubeStep(state: OnboardingState, homeRows: HomeRows, launch: (suspend () -> Unit) -> Unit) {
+    when {
+        !homeRows.youtube.configured -> StepFrame(
+            state, "Google / YouTube",
+            listOf("Cette version de CatapulTV n'a pas d'identifiants Google : YouTube n'est pas disponible."),
+            buttons = listOf("Continuer" to state::next),
+        )
+        homeRows.youtube.connected -> StepFrame(
+            state, "Google / YouTube",
+            listOf(
+                "Ton compte Google est connecté${homeRows.youtube.accountName?.let { " ($it)" } ?: ""}.",
+                "Tu peux choisir les rangées YouTube à afficher sur l'accueil.",
+            ),
             buttons = listOf(
                 "Choisir les rangées" to { launch { homeRows.editRows(); state.next() } },
                 "Continuer" to state::next,
             ),
-        ) else StepFrame(
-            state, "Plex",
+        )
+        else -> StepFrame(
+            state, "Google / YouTube",
             listOf(
-                "Jumelle ton compte Plex pour voir sur l'accueil tes films et séries, et ceux des serveurs partagés avec toi.",
-                "Un code va s'afficher : saisis-le sur plex.tv/link avec ton téléphone. Ensuite, tu choisiras les rangées.",
+                "Jumelle ton compte Google pour voir sur l'accueil tes abonnements, tes playlists, " +
+                    "tes vidéos aimées et les tendances au Canada.",
+                "Accès en lecture seule : CatapulTV ne peut rien publier ni modifier. Un code va s'afficher, " +
+                    "à saisir sur google.com/device avec ton téléphone.",
             ),
             buttons = listOf(
-                "Jumeler mon compte Plex" to { launch { homeRows.loginPlex(); state.next() } },
+                "Jumeler mon compte Google" to { launch { homeRows.loginYouTube(); state.next() } },
                 "Passer" to state::next,
             ),
-            note = "Tu pourras le faire plus tard dans Réglages > Compte Plex.",
+            note = "Tu pourras le faire plus tard dans Réglages > Compte YouTube.",
         )
-        OnboardingStep.YOUTUBE -> when {
-            !homeRows.youtube.configured -> StepFrame(
-                state, "Google / YouTube",
-                listOf("Cette version de CatapulTV n'a pas d'identifiants Google : YouTube n'est pas disponible."),
-                buttons = listOf("Continuer" to state::next),
-            )
-            homeRows.youtube.connected -> StepFrame(
-                state, "Google / YouTube",
-                listOf(
-                    "Ton compte Google est connecté${homeRows.youtube.accountName?.let { " ($it)" } ?: ""}.",
-                    "Tu peux choisir les rangées YouTube à afficher sur l'accueil.",
-                ),
-                buttons = listOf(
-                    "Choisir les rangées" to { launch { homeRows.editRows(); state.next() } },
-                    "Continuer" to state::next,
-                ),
-            )
-            else -> StepFrame(
-                state, "Google / YouTube",
-                listOf(
-                    "Jumelle ton compte Google pour voir sur l'accueil tes abonnements, tes playlists, " +
-                        "tes vidéos aimées et les tendances au Canada.",
-                    "Accès en lecture seule : CatapulTV ne peut rien publier ni modifier. Un code va s'afficher, " +
-                        "à saisir sur google.com/device avec ton téléphone.",
-                ),
-                buttons = listOf(
-                    "Jumeler mon compte Google" to { launch { homeRows.loginYouTube(); state.next() } },
-                    "Passer" to state::next,
-                ),
-                note = "Tu pourras le faire plus tard dans Réglages > Compte YouTube.",
-            )
-        }
-        OnboardingStep.END -> EndStep(state)
     }
 }
 

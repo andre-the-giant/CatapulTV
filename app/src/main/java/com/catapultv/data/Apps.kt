@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
+import android.net.Uri
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -15,6 +16,18 @@ import androidx.palette.graphics.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+
+const val PLEX_PACKAGE = "com.plexapp.android"
+const val YOUTUBE_PACKAGE = "com.google.android.youtube.tv"
+
+/** L'appli est-elle sur cette télé, et activée (une appli préinstallée peut être désactivée) ? */
+fun appInstalled(context: Context, packageName: String): Boolean =
+    runCatching { context.packageManager.getApplicationInfo(packageName, 0).enabled }.getOrDefault(false)
+
+/** Ouvre la fiche de l'appli dans le Play Store de la télé. Faux s'il n'y en a pas. */
+fun openStore(context: Context, packageName: String): Boolean = runCatching {
+    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName")))
+}.isSuccess
 
 /** Une appli installée qu'on peut lancer. */
 data class AppInfo(val packageName: String, val label: String)
@@ -86,14 +99,14 @@ class AppArt(
     }
 }
 
-/** Bannières et icônes déjà dessinées, par paquet (lues une seule fois : la télé est lente). */
+/** Bannières et icônes déjà dessinées, par paquet (lues une seule fois : la télé est lente). Une appli absente n'est pas retenue : elle peut être installée ensuite. */
 object AppArtCache {
     private val cache = HashMap<String, AppArt?>()
 
     fun get(context: Context, packageName: String): AppArt? {
         synchronized(cache) { if (packageName in cache) return cache[packageName] }
         val art = load(context, packageName)
-        synchronized(cache) { cache[packageName] = art }
+        if (art != null) synchronized(cache) { cache[packageName] = art }
         return art
     }
 

@@ -6,8 +6,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-/** Les écrans de l'accueil guidé, dans l'ordre. */
-enum class OnboardingStep { HOME_KEY, PRIVACY, BACKUP, CITY, APPS, PLEX, YOUTUBE, END }
+/**
+ * Les écrans de l'accueil guidé, dans l'ordre. Le choix des applis vient après Plex et YouTube : celles qu'on
+ * vient d'y installer sont alors dans la liste.
+ */
+enum class OnboardingStep { HOME_KEY, PRIVACY, BACKUP, CITY, PLEX, YOUTUBE, APPS, END }
 
 /**
  * Accueil guidé du premier lancement : un écran par étape. Une fois terminé, CatapulTV ouvre directement
@@ -31,21 +34,31 @@ class OnboardingState(context: Context) {
     var cityQuery by mutableStateOf("")
     var confirmingCity by mutableStateOf(false)
 
+    /** Étapes Plex et YouTube : l'appli manque, mais l'utilisateur a choisi de continuer sans l'installer. */
+    var withoutApp by mutableStateOf(false)
+
+    private var restored = false // réglages repris d'une sauvegarde : les applis sont déjà choisies
+
     val stepNumber: Int get() = step.ordinal + 1
     val stepCount: Int get() = OnboardingStep.entries.size
 
     fun next() {
+        withoutApp = false
+        if (step == OnboardingStep.YOUTUBE && restored) { step = OnboardingStep.END; return }
         OnboardingStep.entries.getOrNull(step.ordinal + 1)?.let { step = it } ?: finish()
     }
 
     /** Après l'étape Sauvegarde : réglages repris = ville et applis déjà faites, il ne reste que les comptes. */
     fun afterBackup(restored: Boolean) {
+        this.restored = restored
         step = if (restored) OnboardingStep.PLEX else OnboardingStep.CITY
     }
 
     /** Retour. Vrai si l'on vient de sortir de l'accueil guidé (première étape, rouvert depuis les réglages). */
     fun back(): Boolean {
         if (step == OnboardingStep.CITY && confirmingCity) { confirmingCity = false; return false }
+        if (withoutApp) { withoutApp = false; return false }
+        if (step == OnboardingStep.END && restored) { step = OnboardingStep.YOUTUBE; return false }
         val previous = OnboardingStep.entries.getOrNull(step.ordinal - 1) ?: return leave()
         step = previous
         return false
@@ -69,6 +82,8 @@ class OnboardingState(context: Context) {
     fun restart() {
         step = OnboardingStep.entries.first()
         confirmingCity = false
+        withoutApp = false
+        restored = false
         reopened = true
         active = true
     }

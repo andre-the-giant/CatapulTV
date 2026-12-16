@@ -427,8 +427,6 @@ class HomeRows(context: Context, private val fixedRows: List<RowState>? = null) 
 
     private companion object {
         const val TAG = "CatapulTV"
-        const val PLEX_PACKAGE = "com.plexapp.android"
-        const val YOUTUBE_PACKAGE = "com.google.android.youtube.tv"
         const val RETRY_MS = 60_000L
         const val CATALOG_MS = 12_000L
     }
