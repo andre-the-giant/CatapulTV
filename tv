@@ -1,0 +1,114 @@
+#!/bin/sh
+# Compile l'appli, l'installe sur une ou plusieurs télés et l'ouvre.
+#
+#   ./tv list                          voir les télés trouvées et leur IP
+#   ./tv                               installer, s'il n'y a qu'une télé
+#   ./tv 192.168.0.10                  installer sur cette télé (ou plusieurs IP à la suite)
+#   ./tv all                           installer sur toutes les télés trouvées
+#   ./tv emulator-5580                 installer sur un émulateur
+cd "$(dirname "$0")" || exit 1
+sdk=$(sed -n 's/^sdk\.dir=//p' local.properties)
+adb="$sdk/platform-tools/adb"
+tab=$(printf '\t')
+app=com.yourwebsquad.catapultv
+
+targets=${*:+" $*"}
+
+# Les télés annoncent leur port sur le réseau : débogage sans fil (il change souvent) ou débogage réseau classique (5555).
+announced() { "$adb" mdns services | awk '/_adb(-tls-connect)?\._tcp/ { print $NF }'; }
+
+connect_tvs() {
+    "$adb" start-server 2>/dev/null
+    found=$(announced)
+    if [ -z "$found" ]; then
+        sleep 2 # adb vient peut-être de démarrer : il lui faut un instant pour les entendre
+        found=$(announced)
+    fi
+    # Une télé demandée par son IP mais qui ne s'annonce pas : on essaie le port classique.
+    for target in $targets; do
+        case $target in
+            *[!0-9.]*) ;;
+            *) if nc -z -G 2 "$target" 5555 2>/dev/null; then found="$found $target:5555"; fi ;;
+        esac
+    done
+    for address in $found; do
+        "$adb" devices | grep -q "^${address%:*}:[0-9]*${tab}device" || "$adb" connect "$address" >/dev/null 2>&1
+    done
+}
+
+# Une ligne par télé connectée : appareil, IP, nom. Une télé connectée deux fois ne compte qu'une fois.
+list_tvs() {
+    for serial in $("$adb" devices | awk '$2 == "device" { print $1 }'); do
+        "$adb" -s "$serial" shell 'getprop ro.build.characteristics; getprop ro.serialno; settings get global device_name; ip -4 -o addr show' \
+            </dev/null 2>/dev/null | tr -d '\r' | awk -v serial="$serial" '
+                NR == 1 { tv = /(^|,)tv(,|$)/ }
+                NR == 2 { id = $0 }
+                NR == 3 { name = $0 }
+                NR > 3 && $2 != "lo" && ip == "" { split($4, parts, "/"); ip = parts[1] }
+                END { if (tv) print serial "\t" ip "\t" name "\t" id }'
+    done | awk -F '\t' '!seen[$4]++ { print $1 "\t" $2 "\t" $3 }'
+}
+
+show_tvs() { echo "$tvs" | awk -F '\t' '{ printf "  %-16s %s\n", $2, $3 }'; }
+
+help_connect() {
+    echo "Sur chaque télé : Options pour les développeurs > Débogage sans fil (ou débogage réseau) activé."
+    echo "Débogage sans fil : la première fois, choisir Associer l'appareil avec un code, puis ici :"
+    echo "  $adb pair IP:PORT"
+}
+
+connect_tvs
+tvs=$(list_tvs)
+count=$(printf '%s' "$tvs" | grep -c .)
+
+devices=
+failed=
+case $targets in
+    " list")
+        if [ "$count" = 0 ]; then echo "Aucune télé trouvée."; help_connect; exit 1; fi
+        show_tvs
+        exit
+        ;;
+    "" | " all")
+        if [ "$count" = 0 ]; then echo "Aucune télé trouvée."; help_connect; exit 1; fi
+        if [ -z "$targets" ] && [ "$count" -gt 1 ]; then
+            echo "Plusieurs télés trouvées :"
+            show_tvs
+            echo "Choisir avec  ./tv IP  ou  ./tv all"
+            exit 1
+        fi
+        devices=$(echo "$tvs" | cut -f1)
+        ;;
+    *)
+        for target in $targets; do
+            device=$(echo "$tvs" | awk -F '\t' -v t="$target" '$1 == t || $2 == t { print $1; exit }')
+            # Pas une télé : un émulateur, ou un autre appareil désigné par son nom exact.
+            [ -n "$device" ] || device=$("$adb" devices | awk -v t="$target" '$1 == t && $2 == "device" { print $1 }')
+            if [ -n "$device" ]; then devices="$devices $device"; else failed="$failed $target"; fi
+        done
+        if [ -n "$failed" ]; then echo "Introuvable :$failed"; help_connect; fi
+        [ -n "$devices" ] || exit 1
+        ;;
+esac
+
+echo "Compilation…"
+./gradlew -q :app:assembleRelease || exit 1
+
+# Une télé éteinte ou en panne n'empêche pas d'installer sur les autres.
+for device in $devices; do
+    name=$(echo "$tvs" | awk -F '\t' -v d="$device" '$1 == d { print $3 " (" $2 ")" }')
+    echo "Installation sur ${name:-$device}…"
+    # Sans précompilation, l'appli est lente après chaque installation.
+    if "$adb" -s "$device" install -r app/build/outputs/apk/release/app-release.apk </dev/null &&
+        echo "  Précompilation…" &&
+        "$adb" -s "$device" shell cmd package compile -m speed -f $app </dev/null &&
+        "$adb" -s "$device" shell am start -n $app/com.catapultv.MainActivity </dev/null >/dev/null; then
+        echo "  OK"
+        # Certaines télés désactivent ce service à chaque installation. On prévient seulement.
+        "$adb" -s "$device" shell settings get secure enabled_accessibility_services </dev/null | grep -q "$app/" ||
+            echo "  Touche Home inactive : activer CatapulTV dans les réglages d'accessibilité de la télé."
+    else
+        failed="$failed $device"
+    fi
+done
+[ -z "$failed" ] || { echo "Échec :$failed"; exit 1; }

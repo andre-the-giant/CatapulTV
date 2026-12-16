@@ -222,15 +222,26 @@ L'APK se trouve dans `app/build/outputs/apk/release/app-release.apk`.
 
 ### 4. Installer sur la télé
 
-Active les options pour les développeurs et le débogage réseau sur la télé, puis connecte-toi :
+Active les options pour les développeurs et le débogage réseau sur la télé. Si elle propose plutôt le **débogage sans fil**, jumelle-la une première fois avec `adb pair ADRESSE_IP:PORT CODE`.
+
+Le script `tv` trouve ensuite les télés allumées sur le réseau, sans avoir à chercher leur port :
 
 ```bash
-adb connect ADRESSE_IP:5555
+./tv list                          # voir les télés et leur IP
+./tv 192.168.0.10                  # installer sur une télé
+./tv 192.168.0.10 192.168.0.11     # sur plusieurs
+./tv all                           # sur toutes celles de la liste
 ```
 
-Si la télé propose le **débogage sans fil**, jumelle-la d'abord avec `adb pair ADRESSE_IP:PORT CODE`. Connecte-toi ensuite avec le port affiché sur la télé, à la place de 5555.
+Il compile la version release, l'installe, la précompile et l'ouvre. Il prévient aussi si le service de la touche Home est désactivé. S'il n'y a qu'une télé, `./tv` suffit.
+
+<details>
+<summary>Installer à la main, sans le script</summary>
 
 ```bash
+# Se connecter (débogage sans fil : remplacer 5555 par le port affiché sur la télé)
+adb connect ADRESSE_IP:5555
+
 # Installer
 adb install -r app/build/outputs/apk/release/app-release.apk
 
@@ -240,6 +251,8 @@ adb shell cmd package compile -m speed -f com.yourwebsquad.catapultv
 # Lancer
 adb shell am start -n com.yourwebsquad.catapultv/com.catapultv.MainActivity
 ```
+
+</details>
 
 L'accueil guidé t'aide ensuite à activer le service d'accessibilité de la touche Home. Certaines télés le désactivent à chaque réinstallation : si la touche ne répond plus, réactive-le dans les réglages d'accessibilité.
 
